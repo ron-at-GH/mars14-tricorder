@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>M.A.R.S. 14 – schermschetsen</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --or:#FF9900; --pe:#FFCC99; --li:#CC99CC; --bl:#9999FF; --rd:#CC6666; --bg:#000; --dim:#55556a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#14141a; font-family:'Antonio','Arial Narrow',Arial,sans-serif; color:#ddd; padding:20px; width:1050px; }
+  h1 { font-size:26px; letter-spacing:.12em; color:var(--or); margin-bottom:4px; }
+  .sub { font-size:13px; color:#999; letter-spacing:.06em; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:480px 480px; gap:22px 30px; }
+  .cap { font-size:14px; letter-spacing:.08em; color:#bbb; margin:6px 2px 0; text-transform:uppercase; }
+  .cap b { color:var(--pe); }
+
+  /* ---- scherm ---- */
+  .scr { position:relative; width:480px; height:320px; background:var(--bg); border-radius:8px; overflow:hidden;
+         outline:2px solid #2a2a33; text-transform:uppercase; }
+  .elb  { position:absolute; left:0; top:0; width:74px; height:58px; background:var(--c, var(--or)); border-top-left-radius:30px; }
+  .elbi { position:absolute; left:74px; top:0; width:24px; height:34px; background:var(--c, var(--or)); }
+  .elbc { position:absolute; left:74px; top:14px; width:24px; height:22px; background:var(--bg); border-top-left-radius:18px; }
+  .hbar { position:absolute; left:98px; top:0; height:14px; width:var(--hw,140px); background:var(--c, var(--or)); }
+  .hbar2{ position:absolute; top:0; height:14px; background:var(--c2, var(--li)); }
+  .title{ position:absolute; right:10px; top:-6px; font-size:27px; font-weight:700; color:var(--c, var(--or)); letter-spacing:.04em; }
+  .stat { position:absolute; right:10px; top:26px; font-size:12px; color:var(--pe); letter-spacing:.08em; }
+  .stat .bat { color:#7fe07f; }
+  .side { position:absolute; left:0; top:62px; width:74px; bottom:0; display:flex; flex-direction:column; gap:4px; }
+  .sb   { background:var(--li); color:#000; font-size:12px; font-weight:600; text-align:right; padding:3px 6px; display:flex; align-items:flex-end; justify-content:flex-end; line-height:1; }
+  .sb.end { border-bottom-left-radius:22px; }
+  .main { position:absolute; left:90px; top:48px; right:10px; bottom:10px; }
+
+  .pill { border-radius:999px; color:#000; font-weight:600; display:flex; align-items:center; justify-content:flex-end; padding:0 16px; }
+  .row  { display:flex; gap:6px; }
+
+  /* hoofdmenu */
+  .reg  { height:22px; background:var(--rd); border-radius:11px; color:#000; font-size:13px; font-weight:600; padding:0 12px; display:flex; align-items:center; justify-content:space-between; margin-bottom:9px; }
+  .big  { display:flex; height:60px; margin-bottom:9px; }
+  .big .n { width:56px; background:var(--k); border-radius:30px 0 0 30px; color:#000; font-size:32px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .big .l { flex:1; margin-left:5px; background:var(--k2); border-radius:0 30px 30px 0; color:#000; padding:5px 20px 0; text-align:right; }
+  .big .l b { display:block; font-size:24px; line-height:1.05; }
+  .big .l span { font-size:12px; letter-spacing:.06em; }
+  .big.off { opacity:.55; }
+
+  /* tegels */
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+  .tile { height:74px; border-radius:14px; padding:7px 10px; color:#000; display:flex; flex-direction:column; justify-content:space-between; text-align:right; }
+  .tile small { font-size:12px; font-weight:600; letter-spacing:.05em; }
+  .tile b { font-size:24px; line-height:1; }
+  .tile.ghost { background:transparent !important; border:2px dashed var(--dim); color:var(--dim); justify-content:center; align-items:center; text-align:center; }
+
+  /* keuzes */
+  .chk { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+  .opt { height:44px; border-radius:22px; border:3px solid var(--k); color:var(--k); font-size:17px; font-weight:600; display:flex; align-items:center; justify-content:center; padding:0 14px; }
+  .opt.on { background:var(--k); color:#000; }
+  .opt i { font-style:normal; font-size:11px; margin-right:auto; }
+  .foot { position:absolute; left:0; right:0; bottom:0; display:flex; gap:6px; align-items:center; }
+  .info { font-size:12px; color:var(--pe); letter-spacing:.06em; flex:1; }
+
+  .wopt { display:flex; height:62px; margin-bottom:8px; align-items:stretch; }
+  .wopt .k { width:150px; border-radius:31px 0 0 31px; color:#000; font-size:22px; font-weight:700; display:flex; align-items:center; padding-left:18px; }
+  .wopt .d { flex:1; margin-left:5px; border:3px solid; border-left:none; border-radius:0 31px 31px 0; padding:8px 16px; font-size:13px; letter-spacing:.04em; color:#ddd; display:flex; align-items:center; }
+
+  /* registratie */
+  .step { display:flex; align-items:center; height:42px; margin-bottom:7px; gap:6px; }
+  .step .lab { width:96px; font-size:16px; color:var(--pe); font-weight:600; }
+  .step .b { width:42px; height:42px; border-radius:21px; background:var(--bl); color:#000; font-size:26px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .step .v { flex:1; height:42px; border:3px solid var(--or); border-radius:8px; color:var(--or); font-size:24px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .calc { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:4px 0 8px; }
+  .calc div { background:#1a1a24; border-left:4px solid var(--li); padding:4px 7px; font-size:11px; color:#aaa; letter-spacing:.05em; }
+  .calc div b { display:block; color:#fff; font-size:18px; }
+  .calc div.bad { border-left-color:var(--rd); } .calc div.bad b { color:var(--rd); }
+  .warn { background:var(--rd); color:#000; border-radius:10px; padding:6px 12px; font-weight:700; font-size:16px; letter-spacing:.04em; }
+  .warn span { display:block; font-size:11px; font-weight:600; }
+
+  /* grafiek */
+  .leg { display:flex; gap:6px; margin-bottom:6px; }
+  .leg .pill { height:26px; font-size:14px; flex:1; }
+  svg text { font-family:'Antonio','Arial Narrow',sans-serif; }
+  .btns { display:flex; gap:5px; margin-top:6px; }
+  .btns .pill { height:28px; font-size:14px; flex:1; justify-content:center; padding:0; }
+
+  /* v0.2: statusregels, meldingen, recorder, analyser */
+  .dot  { position:absolute; right:-3px; top:-3px; width:16px; height:16px; border-radius:8px; background:var(--rd); border:3px solid #000; }
+  .srow { display:flex; height:31px; margin-bottom:5px; align-items:center; gap:6px; }
+  .srow .k { width:132px; height:31px; border-radius:16px 0 0 16px; color:#000; font-size:14px; font-weight:600; display:flex; align-items:center; padding-left:12px; }
+  .srow .v { flex:1; font-size:17px; color:#eee; border-bottom:2px solid #2a2a3a; height:31px; display:flex; align-items:center; }
+  .srow .t { width:64px; height:27px; border-radius:14px; font-size:13px; font-weight:700; color:#000; display:flex; align-items:center; justify-content:center; }
+  .rd { background:var(--rd); } .ok { color:#7fe07f !important; } .wr { color:var(--rd) !important; }
+  .read { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .read div { background:#14141e; border-left:5px solid var(--k); border-radius:0 10px 10px 0; padding:4px 10px; height:52px; display:flex; flex-direction:column; justify-content:center; }
+  .read small { font-size:11px; color:#999; letter-spacing:.06em; }
+  .read b { font-size:22px; color:var(--k); line-height:1.05; }
+  .read b span { font-size:13px; color:#aaa; margin-left:6px; }
+  .tmr { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+  .tmr .big2 { font-size:44px; font-weight:700; color:var(--or); line-height:1; }
+  .tmr .big2 span { font-size:20px; color:#888; }
+  .rec { width:58px; height:58px; border-radius:29px; background:var(--rd); display:flex; align-items:center; justify-content:center; }
+  .rec i { width:22px; height:22px; border-radius:11px; background:#000; }
+  .mem { display:grid; grid-template-columns:repeat(6,1fr); gap:5px; margin-bottom:7px; }
+  .mb { height:58px; border-radius:12px; color:#000; padding:4px 7px; display:flex; flex-direction:column; justify-content:space-between; text-align:right; }
+  .mb b { font-size:20px; line-height:1; } .mb small { font-size:11px; font-weight:600; }
+  .mb.empty { background:transparent; border:2px dashed var(--dim); color:var(--dim); }
+
+  /* v0.3: meetinstrumenten */
+  .instr { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .instr div { height:40px; border-radius:20px; background:var(--k); color:#000; font-size:14.5px; font-weight:700; display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:0 12px; }
+  .instr small { margin-right:auto; font-size:11px; font-weight:600; }
+  .instr .dis { background:transparent; border:2px dashed var(--dim); color:var(--dim); }
+  .cbar { position:relative; display:flex; height:24px; margin-top:8px; border-radius:12px; overflow:hidden; font-size:12px; font-weight:700; color:#fff; letter-spacing:.05em; }
+  .cbar div { display:flex; align-items:center; justify-content:center; }
+  .cbar i { position:absolute; top:0; width:5px; height:24px; background:#fff; box-shadow:0 0 0 2px #000; }
+</style>
+</head>
+<body>
+<h1>M.A.R.S. 14 · SCHERMSCHETSEN V0.4</h1>
+<div class="sub">480 × 320 px (3,5" liggend) · menustructuur volgens docs/ui/menustructuur.md · voorbeeldwaarden</div>
+
+<div class="grid">
+
+<!-- ============ HOOFDMENU ============ -->
+<div>
+<div class="scr" style="--c:var(--or)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:120px"></div><div class="hbar2" style="left:222px;width:40px;--c2:var(--pe)"></div>
+  <div class="title">HOOFDMENU</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:58px;background:var(--pe)">INSTEL-<br>LINGEN</div>
+    <div class="sb" style="height:44px;background:var(--bl)">SLAAP</div>
+    <div class="sb end" style="flex:1;background:var(--li)">14<br>ZINTUIGEN</div>
+  </div>
+  <div class="main">
+    <div class="reg" style="margin-bottom:7px"><span>● REG 02:13 / 24:00</span><span>TEMP · RV · CO₂ ▶</span></div>
+    <div class="big" style="--k:var(--or);--k2:var(--pe);position:relative;height:52px;margin-bottom:6px"><div class="dot"></div><div class="n">1</div><div class="l" style="padding-top:3px"><b>HUISSYSTEMEN</b><span>HOME ASSISTANT · BEDIENEN EN UITLEZEN</span></div></div>
+    <div class="big" style="--k:var(--bl);--k2:var(--li);height:52px;margin-bottom:6px"><div class="n">2</div><div class="l" style="padding-top:3px"><b>SENSORSCAN</b><span>METEN · GRAFIEK · REGISTREREN</span></div></div>
+    <div class="big" style="--k:var(--li);--k2:var(--bl);height:52px;margin-bottom:6px"><div class="n">3</div><div class="l" style="padding-top:3px"><b>MEDIA</b><span>RECORDER · TOON · ANALYSER · STREAMING</span></div></div>
+    <div class="big" style="--k:var(--pe);--k2:var(--or);height:52px;margin-bottom:0"><div class="n">4</div><div class="l" style="padding-top:3px"><b>MEETINSTRUMENTEN</b><span>WATERPAS · LASER · IR · STEMAPPARAAT …</span></div></div>
+  </div>
+</div>
+<div class="cap"><b>0 · Hoofdmenu</b> – bij wakker worden; rode balk = registratie loopt, rood punt = melding in Techniek</div>
+</div>
+
+<!-- ============ 1 HUISSYSTEMEN (submenu) ============ -->
+<div>
+<div class="scr" style="--c:var(--pe)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:90px"></div>
+  <div class="title">1 · HUISSYSTEMEN</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:110px;background:var(--or)">HOME<br>ASSISTANT</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main">
+    <div class="reg"><span>⚠ 1 BACK-UP MISLUKT · 3 UPDATES</span><span>NAAR TECHNIEK ▶</span></div>
+    <div class="big" style="--k:var(--or);--k2:var(--pe)"><div class="n">1.1</div><div class="l"><b>BEDIENING</b><span>LICHT · ALARM · SCÈNES</span></div></div>
+    <div class="big" style="--k:var(--bl);--k2:var(--li)"><div class="n">1.2</div><div class="l"><b>GEBRUIKERSDATA</b><span>TEMPERATUREN · VERMOGENS · KLIMAAT</span></div></div>
+    <div class="big" style="--k:var(--rd);--k2:var(--pe);position:relative"><div class="dot"></div><div class="n">1.3</div><div class="l"><b>TECHNIEK</b><span>UPDATES · BACK-UPS · REGELINGEN</span></div></div>
+  </div>
+</div>
+<div class="cap"><b>1 · Huissystemen</b> – drie onderdelen; meldingen uit Techniek bovenaan in het rood</div>
+</div>
+
+<!-- ============ 1.1 BEDIENING ============ -->
+<div>
+<div class="scr" style="--c:var(--pe)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:90px"></div>
+  <div class="title">1.1 · BEDIENING</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:40px;background:var(--or)">LICHT</div>
+    <div class="sb" style="height:40px;background:var(--rd)">ALARM</div>
+    <div class="sb" style="height:40px;background:var(--bl)">SCÈNES</div>
+    <div class="sb end" style="flex:1;background:var(--li)">TERUG</div>
+  </div>
+  <div class="main">
+    <div class="tiles">
+      <div class="tile" style="background:var(--or)"><small>WOONKAMER</small><b>AAN</b></div>
+      <div class="tile" style="background:var(--li)"><small>KEUKEN</small><b>UIT</b></div>
+      <div class="tile" style="background:var(--li)"><small>HAL · NACHT</small><b>UIT</b></div>
+      <div class="tile" style="background:var(--rd)"><small>ALARM · PIN</small><b>UIT</b></div>
+      <div class="tile" style="background:var(--bl)"><small>SCÈNE</small><b>AVOND</b></div>
+      <div class="tile" style="background:var(--pe)"><small>ALLES</small><b>UIT</b></div>
+      <div class="tile ghost"><small>+ SAMEN<br>INVULLEN</small></div>
+      <div class="tile ghost"><small>+</small></div>
+      <div class="tile ghost"><small>+</small></div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>1.1 · Bediening</b> – tik = schakelen; alarm uitschakelen vraagt een pincode</div>
+</div>
+
+<!-- ============ 1.2 GEBRUIKERSDATA ============ -->
+<div>
+<div class="scr" style="--c:var(--bl)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:40px"></div>
+  <div class="title">1.2 · GEBRUIKERSDATA</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--or)">TEMPS</div>
+    <div class="sb" style="height:44px;background:var(--pe)">VERMOGEN</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="read">
+      <div style="--k:var(--or)"><small>WOONKAMER</small><b>20,5°<span>DOEL 20,0°</span></b></div>
+      <div style="--k:var(--pe)"><small>BUITEN</small><b>7,2°<span>↓ 0,4/U</span></b></div>
+      <div style="--k:var(--li)"><small>KELDER</small><b>14,1°<span>68 % RV</span></b></div>
+      <div style="--k:var(--bl)"><small>VLOERAANVOER</small><b>31,0°<span>POMP AAN</span></b></div>
+      <div style="--k:var(--or)"><small>VERBRUIK NU</small><b>412 W<span>VANDAAG 5,8 KWH</span></b></div>
+      <div style="--k:var(--rd)"><small>CV-BRANDER</small><b>38 %<span>MOD · 54°</span></b></div>
+      <div style="--k:var(--bl)"><small>CO₂ WOONKAMER</small><b>740<span>PPM</span></b></div>
+      <div style="--k:var(--li)"><small>DAUWPUNT KELDER</small><b>8,3°<span>OK</span></b></div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>1.2 · Gebruikersdata</b> – alleen uitlezen; tik op een waarde = mini-grafiek</div>
+</div>
+
+<!-- ============ 1.3 TECHNIEK ============ -->
+<div>
+<div class="scr" style="--c:var(--rd)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:80px"></div>
+  <div class="title">1.3 · TECHNIEK</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:52px;background:var(--pe)">STATUS</div>
+    <div class="sb" style="height:52px;background:var(--li)">REGELING</div>
+    <div class="sb end" style="flex:1;background:var(--bl)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="srow"><div class="k" style="background:var(--pe)">UPDATES</div><div class="v">3 BESCHIKBAAR</div><div class="t" style="background:var(--pe)">BEKIJK</div></div>
+    <div class="srow"><div class="k" style="background:var(--rd)">BACK-UPS</div><div class="v wr">1 MISLUKT · 03:00</div><div class="t rd">INFO</div></div>
+    <div class="srow"><div class="k" style="background:var(--bl)">BEWAKING</div><div class="v ok">ALLES NOMINAAL</div><div class="t" style="background:var(--bl)">INFO</div></div>
+    <div class="srow"><div class="k" style="background:var(--or)">WINTERREGELING</div><div class="v">ACTIEF SINDS 01-10</div><div class="t" style="background:var(--or)">AAN</div></div>
+    <div class="srow"><div class="k" style="background:var(--li)">VAKANTIE</div><div class="v">UIT</div><div class="t" style="background:var(--dim);color:#ccc">UIT</div></div>
+    <div class="srow"><div class="k" style="background:var(--pe)">ONDERHOUD</div><div class="v wr">1 PUNT TE LAAT</div><div class="t" style="background:var(--pe)">BEKIJK</div></div>
+  </div>
+</div>
+<div class="cap"><b>1.3 · Techniek</b> – status van systemen + regelingen aan/uit</div>
+</div>
+
+<!-- ============ 2.1 PARAMETERS ============ -->
+<div>
+<div class="scr" style="--c:var(--bl)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:60px"></div>
+  <div class="title">2.1 · PARAMETERS</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:52px;background:var(--li)">ALLES<br>UIT</div>
+    <div class="sb" style="height:52px;background:var(--pe)">KLIMAAT-<br>SET</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main">
+    <div class="chk">
+      <div class="opt on" style="--k:var(--or)">TEMPERATUUR</div>
+      <div class="opt on" style="--k:var(--li)">LUCHTVOCHT</div>
+      <div class="opt" style="--k:var(--pe)">DAUWPUNT</div>
+      <div class="opt on" style="--k:var(--bl)">CO₂</div>
+      <div class="opt" style="--k:var(--li)">LUCHTDRUK</div>
+      <div class="opt" style="--k:var(--pe)">AFSTAND</div>
+      <div class="opt" style="--k:var(--rd)">WARMTEBEELD</div>
+      <div class="opt" style="--k:var(--bl)">GELUID</div>
+      <div class="opt" style="--k:var(--or)">BEWEGING</div>
+      <div class="opt" style="--k:var(--pe)">LICHT</div>
+    </div>
+    <div class="foot">
+      <div class="info">3 GEKOZEN · KORTSTE INTERVAL 5 S (CO₂)</div>
+      <div class="pill" style="background:var(--or);height:40px;width:130px;font-size:19px">VERDER ▶</div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>2.1 · Sensorscan – parameters</b> – meerdere tegelijk kiezen; snelste interval volgt de traagste sensor</div>
+</div>
+
+<!-- ============ 2.2 WEERGAVE ============ -->
+<div>
+<div class="scr" style="--c:var(--bl)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:80px"></div>
+  <div class="title">2.2 · WEERGAVE</div>
+  <div class="stat">TEMP · RV · CO₂</div>
+  <div class="side">
+    <div class="sb" style="height:110px;background:var(--li)">SENSOR-<br>SCAN</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:52px">
+    <div class="wopt"><div class="k" style="background:var(--or)">ACTUEEL</div><div class="d" style="border-color:var(--or)">GROTE GETALLEN, LIVE · BIJ WARMTEBEELD: HET BEELD MET RICHTKRUIS</div></div>
+    <div class="wopt"><div class="k" style="background:var(--li)">GRAFIEK</div><div class="d" style="border-color:var(--li)">LOPENDE GRAFIEK · 5 / 15 / 60 MIN · ALLEEN IN GEHEUGEN</div></div>
+    <div class="wopt"><div class="k" style="background:var(--bl)">REGISTRATIE</div><div class="d" style="border-color:var(--bl)">LANGDURIG METEN · DUUR EN INTERVAL INSTELBAAR · OPSLAG OP SD</div></div>
+  </div>
+</div>
+<div class="cap"><b>2.2 · Weergave</b> – actueel, live grafiek of langdurige registratie</div>
+</div>
+
+<!-- ============ 2.3 REGISTRATIE ============ -->
+<div>
+<div class="scr" style="--c:var(--bl)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:40px"></div>
+  <div class="title">2.3 · REGISTRATIE</div>
+  <div class="stat">TEMP · RV · CO₂ · <span style="color:var(--rd)">ACCU 87 %</span></div>
+  <div class="side">
+    <div class="sb" style="height:60px;background:var(--pe)">LIVE<br>NAAR HA</div>
+    <div class="sb" style="height:40px;background:var(--li)">ZUINIG</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="step"><div class="lab">DUUR</div><div class="b">–</div><div class="v">24 UUR</div><div class="b">+</div></div>
+    <div class="step"><div class="lab">INTERVAL</div><div class="b">–</div><div class="v">30 S</div><div class="b">+</div></div>
+    <div class="calc">
+      <div>METINGEN<b>2.880</b></div>
+      <div>OPSLAG SD<b>0,2 MB</b></div>
+      <div>NODIG<b>24 U</b></div>
+      <div class="bad">ACCU<b>± 15 U</b></div>
+    </div>
+    <div class="row" style="align-items:center">
+      <div class="warn" style="flex:1">SLUIT M.A.R.S. 14 AAN OP EEN VASTE VOEDING<span>USB NIET GEDETECTEERD · START KAN ZODRA DE KABEL ERIN ZIT</span></div>
+      <div class="pill" style="background:var(--dim);height:46px;width:86px;font-size:18px;justify-content:center;padding:0">START</div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>2.3 · Registratie instellen</b> – duur langer dan de accu en geen USB → melding, START geblokkeerd</div>
+</div>
+
+<!-- ============ 2.4 GRAFIEK ============ -->
+<div>
+<div class="scr" style="--c:var(--li)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:30px"></div>
+  <div class="title">2.4 · REG 02:13 / 24:00</div>
+  <div class="stat">● OPNAME · <span class="bat">⚡ USB</span></div>
+  <div class="side">
+    <div class="sb" style="height:40px;background:var(--bl)">MIN/MAX</div>
+    <div class="sb" style="height:40px;background:var(--pe)">EXPORT</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="leg">
+      <div class="pill" style="background:var(--or)">TEMP 19,6°</div>
+      <div class="pill" style="background:var(--li)">RV 64 %</div>
+      <div class="pill" style="background:var(--bl)">CO₂ 812</div>
+    </div>
+    <svg id="chart" width="380" height="164" viewBox="0 0 380 164"></svg>
+    <div class="btns">
+      <div class="pill" style="background:var(--pe)">1 U</div>
+      <div class="pill" style="background:var(--or)">6 U</div>
+      <div class="pill" style="background:var(--pe)">24 U</div>
+      <div class="pill" style="background:var(--rd)">STOP</div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>2.4 · Grafiek / registratie</b> – lopende opname met in- en uitzoomen, min/max en export</div>
+</div>
+
+<!-- ============ 3 MEDIA ============ -->
+<div>
+<div class="scr" style="--c:var(--li)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:120px"></div>
+  <div class="title">3 · MEDIA</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · VOL 60 %</div>
+  <div class="side">
+    <div class="sb" style="height:50px;background:var(--pe)">VOLUME</div>
+    <div class="sb" style="height:50px;background:var(--bl)">SD 7,2 GB</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:52px">
+    <div class="big" style="--k:var(--rd);--k2:var(--pe);height:56px;margin-bottom:6px"><div class="n" style="font-size:28px">3.1</div><div class="l" style="padding-top:4px"><b>RECORDER</b><span>OPNEMEN · 6 GEHEUGENBLOKKEN</span></div></div>
+    <div class="big" style="--k:var(--or);--k2:var(--li);height:56px;margin-bottom:6px"><div class="n" style="font-size:28px">3.2</div><div class="l" style="padding-top:4px"><b>TOONGENERATOR</b><span>SINUS · BLOK · RUIS · SWEEP</span></div></div>
+    <div class="big" style="--k:var(--bl);--k2:var(--bl);height:56px;margin-bottom:6px"><div class="n" style="font-size:28px">3.3</div><div class="l" style="padding-top:4px"><b>ANALYSER</b><span>SPECTRUM · FREQUENTIE · NIVEAU</span></div></div>
+    <div class="big" style="--k:var(--pe);--k2:var(--or);height:56px;margin-bottom:0"><div class="n" style="font-size:28px">3.4</div><div class="l" style="padding-top:4px"><b>STREAMING</b><span>6 VASTE ZENDERS</span></div></div>
+  </div>
+</div>
+<div class="cap"><b>3 · Media</b> – recorder, toongenerator, audio-analyser en vaste streamingzenders</div>
+</div>
+
+<!-- ============ 3.1 RECORDER ============ -->
+<div>
+<div class="scr" style="--c:var(--rd)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:100px"></div>
+  <div class="title">3.1 · RECORDER</div>
+  <div class="stat">16 KHZ SPRAAK · SD ± 25 U VRIJ</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--pe)">DUUR<br>5 MIN</div>
+    <div class="sb" style="height:44px;background:var(--li)">KWALI-<br>TEIT</div>
+    <div class="sb end" style="flex:1;background:var(--bl)">TERUG</div>
+  </div>
+  <div class="main" style="top:52px">
+    <div class="tmr">
+      <div class="rec"><i></i></div>
+      <div class="big2">00:42 <span>/ 05:00</span></div>
+      <svg width="120" height="44" viewBox="0 0 120 44" id="vu"></svg>
+    </div>
+    <div class="mem">
+      <div class="mb" style="background:var(--or)"><small>M1</small><b>0:12</b></div>
+      <div class="mb" style="background:var(--pe)"><small>M2</small><b>1:05</b></div>
+      <div class="mb" style="background:var(--li)"><small>M3</small><b>0:38</b></div>
+      <div class="mb empty"><small>M4</small><b>–</b></div>
+      <div class="mb empty"><small>M5</small><b>–</b></div>
+      <div class="mb empty"><small>M6</small><b>–</b></div>
+    </div>
+    <div class="btns">
+      <div class="pill" style="background:var(--rd)">STOP</div>
+      <div class="pill" style="background:var(--or)">OPSLAAN IN M4</div>
+      <div class="pill" style="background:var(--bl)">NAAR SD</div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>3.1 · Recorder</b> – instelbare duur/kwaliteit; M1–M6: tik = afspelen, lang = opnemen/wissen</div>
+</div>
+
+<!-- ============ 3.3 ANALYSER ============ -->
+<div>
+<div class="scr" style="--c:var(--bl)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:100px"></div>
+  <div class="title">3.3 · ANALYSER</div>
+  <div class="stat">FFT 1024 · 44,1 KHZ · LOG</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--pe)">PIEK<br>VAST</div>
+    <div class="sb" style="height:44px;background:var(--li)">LOG /<br>LIN</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="leg">
+      <div class="pill" style="background:var(--or)">PIEK 1.012 HZ</div>
+      <div class="pill" style="background:var(--li)">NIVEAU 54 DB</div>
+    </div>
+    <svg id="spec" width="380" height="164" viewBox="0 0 380 164"></svg>
+    <div class="btns">
+      <div class="pill" style="background:var(--pe)">PAUZE</div>
+      <div class="pill" style="background:var(--bl)">NAAR TOON</div>
+      <div class="pill" style="background:var(--or)">OPSLAAN</div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>3.3 · Audio-analyser</b> – live spectrum, piekfrequentie en niveau (niet geijkt)</div>
+</div>
+
+<!-- ============ 4 MEETINSTRUMENTEN ============ -->
+<div>
+<div class="scr" style="--c:var(--pe)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:40px"></div>
+  <div class="title">4 · MEETINSTRUMENTEN</div>
+  <div class="stat">14:32 · <span class="bat">▮ 87 %</span> · WIFI</div>
+  <div class="side">
+    <div class="sb" style="height:52px;background:var(--or)">KALI-<br>BRATIE</div>
+    <div class="sb" style="height:44px;background:var(--li)">PIEP<br>AAN</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="instr">
+      <div style="--k:var(--or)"><small>4.1</small>WATERPAS</div>
+      <div style="--k:var(--pe)"><small>4.2</small>HOEKMETER</div>
+      <div style="--k:var(--bl)"><small>4.3</small>LASERAFSTAND</div>
+      <div style="--k:var(--rd)"><small>4.4</small>IR-THERMO</div>
+      <div style="--k:var(--li)"><small>4.5</small>CONDENSATIE</div>
+      <div style="--k:var(--bl)"><small>4.6</small>GELUIDSMETER</div>
+      <div style="--k:var(--or)"><small>4.7</small>STEMAPPARAAT</div>
+      <div style="--k:var(--pe)"><small>4.8</small>TRILLING</div>
+      <div style="--k:var(--li)"><small>4.9</small>HOOGTE</div>
+      <div style="--k:var(--bl)"><small>4.10</small>STOPWATCH</div>
+      <div style="--k:var(--pe)"><small>4.11</small>LINIAAL</div>
+      <div style="--k:var(--rd)"><small>4.12</small>KOMPAS</div>
+      <div style="--k:var(--pe)"><small>4.13</small>LICHT</div>
+    </div>
+    <div class="info" style="margin-top:7px">KOMPAS VIA QMC5883P · GECOMPENSEERD VOOR SCHEEF HOUDEN</div>
+  </div>
+</div>
+<div class="cap"><b>4 · Meetinstrumenten</b> – gereedschappen voor één taak; elk met NUL / HOUD / MIN-MAX</div>
+</div>
+
+<!-- ============ 4.1 WATERPAS ============ -->
+<div>
+<div class="scr" style="--c:var(--or)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:110px"></div>
+  <div class="title">4.1 · WATERPAS</div>
+  <div class="stat">2D · KORTE ZIJDE ONDER · GEKALIBREERD</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--pe)">NUL</div>
+    <div class="sb" style="height:44px;background:var(--bl)">HOUD</div>
+    <div class="sb" style="height:44px;background:var(--li)">1D / 2D</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <svg id="level" width="380" height="258" viewBox="0 0 380 258"></svg>
+  </div>
+</div>
+<div class="cap"><b>4.1 · Waterpas</b> – dooslibel + libellen per as; hoek in ° en helling in mm/m; piep bij 0,0°</div>
+</div>
+
+<!-- ============ 4.5 CONDENSATIECHECK ============ -->
+<div>
+<div class="scr" style="--c:var(--li)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:50px"></div>
+  <div class="title">4.5 · CONDENSATIE</div>
+  <div class="stat">EMISSIVITEIT 0,95 · RICHT OP MUUR / LEIDING</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--pe)">HOUD</div>
+    <div class="sb" style="height:44px;background:var(--bl)">EMISSI-<br>VITEIT</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="row" style="gap:10px">
+      <svg id="cond" width="168" height="126" viewBox="0 0 168 126"></svg>
+      <div style="flex:1">
+        <div class="read" style="grid-template-columns:1fr">
+          <div style="--k:var(--bl);height:38px"><small>OPPERVLAK (RICHTKRUIS)</small><b style="font-size:20px">11,8°</b></div>
+          <div style="--k:var(--li);height:38px"><small>DAUWPUNT LUCHT</small><b style="font-size:20px">10,9°<span>15,2° · 72 %</span></b></div>
+        </div>
+      </div>
+    </div>
+    <div class="cbar"><div style="width:42%;background:#2e8b57">GEEN</div><div style="width:28%;background:var(--or);color:#000">LET OP</div><div style="width:30%;background:var(--rd)">CONDENSATIE</div><i style="left:47%"></i></div>
+    <div class="warn" style="background:var(--or);margin-top:8px">LET OP · OPPERVLAK 0,9 °C BOVEN DAUWPUNT<span>BIJ AFKOELING VORMT ZICH CONDENSATIE · VENTILEREN AANBEVOLEN</span></div>
+  </div>
+</div>
+<div class="cap"><b>4.5 · Condensatiecheck</b> – oppervlaktetemperatuur (warmtebeeld) tegen dauwpunt (SHT45)</div>
+</div>
+
+<!-- ============ 4.7 STEMAPPARAAT ============ -->
+<div>
+<div class="scr" style="--c:var(--or)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:80px"></div>
+  <div class="title">4.7 · STEMAPPARAAT</div>
+  <div class="stat">A4 = 440 HZ · CHROMATISCH</div>
+  <div class="side">
+    <div class="sb" style="height:44px;background:var(--pe)">A4<br>440</div>
+    <div class="sb" style="height:44px;background:var(--li)">GITAAR</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <svg id="tuner" width="380" height="258" viewBox="0 0 380 258"></svg>
+  </div>
+</div>
+<div class="cap"><b>4.7 · Stemapparaat</b> – toon, octaaf en afwijking in cent; groen binnen ±5 cent</div>
+</div>
+
+<!-- ============ 4.13 LICHT & SPECTRUM ============ -->
+<div>
+<div class="scr" style="--c:var(--pe)">
+  <div class="elb"></div><div class="elbi"></div><div class="elbc"></div>
+  <div class="hbar" style="--hw:40px"></div>
+  <div class="title">4.13 · LICHT &amp; SPECTRUM</div>
+  <div class="stat">WARMWIT · FLIKKER 100 HZ · GEIJKT</div>
+  <div class="side">
+    <div class="sb" style="height:36px;background:var(--or)">LUX</div>
+    <div class="sb" style="height:36px;background:var(--li)">KELVIN</div>
+    <div class="sb" style="height:36px;background:var(--bl)">FLIKKER</div>
+    <div class="sb" style="height:36px;background:var(--pe)">LED<br>KLEUR</div>
+    <div class="sb end" style="flex:1;background:var(--rd)">TERUG</div>
+  </div>
+  <div class="main" style="top:50px">
+    <div class="leg">
+      <div class="pill" style="background:var(--or)">412 LUX</div>
+      <div class="pill" style="background:var(--li)">2.950 K</div>
+      <div class="pill" style="background:var(--bl)">FLIKKER 6 %</div>
+    </div>
+    <svg id="lspec" width="380" height="206" viewBox="0 0 380 206"></svg>
+  </div>
+</div>
+<div class="cap"><b>4.13 · Licht &amp; spectrum</b> – lux, kleurtemperatuur, flikker en 8 kleurbanden + NIR</div>
+</div>
+
+</div>
+
+<script>
+  // voorbeeldgrafiek: drie verlopen
+  const s = document.getElementById('chart'), W = 380, H = 164, N = 80;
+  let g = '';
+  for (let i = 0; i <= 4; i++) g += `<line x1="0" x2="${W}" y1="${8+i*37}" y2="${8+i*37}" stroke="#2a2a3a" stroke-width="1"/>`;
+  for (let i = 0; i <= 6; i++) g += `<line y1="0" y2="${H-14}" x1="${i*W/6}" x2="${i*W/6}" stroke="#20202c" stroke-width="1"/>`;
+  const line = (f, c) => {
+    let p = []; for (let i = 0; i < N; i++) { const x = i * W / (N-1); p.push(`${x.toFixed(1)},${f(i/(N-1)).toFixed(1)}`); }
+    return `<polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linejoin="round"/>`;
+  };
+  g += line(t => 100 - 40*t - 10*Math.sin(t*9) + 4*Math.sin(t*31), '#FF9900');            // temp
+  g += line(t => 50 + 30*t + 12*Math.cos(t*7) + 3*Math.sin(t*23), '#CC99CC');              // RV
+  g += line(t => 120 - 85*Math.exp(-((t-0.62)**2)/0.02) + 6*Math.sin(t*17), '#9999FF');     // CO2 (piek)
+  ['00:00','00:20','00:40','01:00','01:20','01:40','02:00'].forEach((l,i)=> g += `<text x="${Math.min(i*W/6+2, W-26)}" y="${H-2}" fill="#888" font-size="10">${l}</text>`);
+  s.innerHTML = g;
+
+  // recorder: golfvorm
+  const vu = document.getElementById('vu'); let v = '';
+  for (let i = 0; i < 40; i++) { const a = 4 + 18*Math.abs(Math.sin(i*0.7)*Math.cos(i*0.23)); v += `<rect x="${i*3}" y="${22-a}" width="2" height="${2*a}" fill="#FF9900"/>`; }
+  vu.innerHTML = v;
+
+  // analyser: 64 balken, piek rond 1 kHz
+  const sp = document.getElementById('spec'), SW = 380, SH = 150, B = 64; let q = '';
+  const col = i => i < 16 ? '#9999FF' : i < 32 ? '#CC99CC' : i < 48 ? '#FFCC99' : '#FF9900';
+  for (let i = 0; i <= 3; i++) q += `<line x1="0" x2="${SW}" y1="${6+i*48}" y2="${6+i*48}" stroke="#2a2a3a"/>`;
+  for (let i = 0; i < B; i++) {
+    const t = i / (B-1);
+    let h = 18 + 40*Math.exp(-((t-0.15)**2)/0.01) + 105*Math.exp(-((t-0.47)**2)/0.0012) + 30*Math.exp(-((t-0.62)**2)/0.004) + 10*Math.abs(Math.sin(i*1.7));
+    h = Math.min(h, SH-8);
+    const x = i * SW / B;
+    q += `<rect x="${x.toFixed(1)}" y="${SH-h}" width="${(SW/B-1.4).toFixed(1)}" height="${h}" fill="${col(i)}" rx="1"/>`;
+    q += `<rect x="${x.toFixed(1)}" y="${SH-h-6}" width="${(SW/B-1.4).toFixed(1)}" height="2" fill="#CC6666"/>`;
+  }
+  ['50','100','200','500','1K','2K','5K','10K','20K'].forEach((l,i)=> q += `<text x="${Math.min(i*SW/8+2, SW-22)}" y="${SH+12}" fill="#888" font-size="10">${l}</text>`);
+  sp.innerHTML = q;
+
+  // 4.1 waterpas: dooslibel + uitlezing
+  const lv = document.getElementById('level'); let w = '';
+  const cx = 118, cy = 129;
+  w += `<circle cx="${cx}" cy="${cy}" r="112" fill="#0d0d14" stroke="#FF9900" stroke-width="4"/>`;
+  [75, 38].forEach(r => w += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#55556a" stroke-width="2"/>`);
+  w += `<line x1="${cx-112}" x2="${cx+112}" y1="${cy}" y2="${cy}" stroke="#55556a" stroke-width="1.5"/><line y1="${cy-112}" y2="${cy+112}" x1="${cx}" x2="${cx}" stroke="#55556a" stroke-width="1.5"/>`;
+  w += `<circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#7fe07f" stroke-width="2.5" stroke-dasharray="4 3"/>`;
+  w += `<circle cx="${cx+22}" cy="${cy-11}" r="15" fill="#FFCC99" stroke="#FF9900" stroke-width="3"/>`;
+  const cell = (y, k, lab, val, unit) => `<rect x="250" y="${y}" width="130" height="58" rx="0" fill="#14141e"/><rect x="250" y="${y}" width="6" height="58" fill="${k}"/>` +
+     `<text x="266" y="${y+18}" fill="#999" font-size="12" letter-spacing="1">${lab}</text><text x="266" y="${y+48}" fill="${k}" font-size="30" font-weight="700">${val}<tspan font-size="15" fill="#aaa"> ${unit}</tspan></text>`;
+  w += cell(4, '#FF9900', 'X-AS (LENGTE)', '+0,8', '°');
+  w += cell(68, '#CC99CC', 'Y-AS (BREEDTE)', '−0,4', '°');
+  w += cell(132, '#9999FF', 'HELLING X', '14', 'MM/M');
+  w += `<rect x="250" y="198" width="130" height="56" rx="28" fill="#CC6666"/><text x="315" y="233" fill="#000" font-size="17" font-weight="700" text-anchor="middle">NIET WATERPAS</text>`;
+  lv.innerHTML = w;
+
+  // 4.5 condensatie: mini-warmtebeeld met koude hoek
+  const cd = document.getElementById('cond'); let c = '';
+  const cmap = t => { const s=[[30,40,140],[90,60,170],[200,80,120],[250,160,60]]; const k=Math.min(2,Math.floor(t*3)), u=t*3-k; return `rgb(${s[k].map((a,i)=>Math.round(a+(s[k+1][i]-a)*u)).join(',')})`; };
+  for (let i = 0; i < 16; i++) for (let j = 0; j < 12; j++) {
+    const t = Math.min(0.999, Math.max(0, 0.75 - 0.6*Math.exp(-(((i-4)**2)+((j-8)**2))/14) + 0.08*Math.sin(i*1.3+j)));
+    c += `<rect x="${i*10.5}" y="${j*10.5}" width="10.2" height="10.2" fill="${cmap(t)}"/>`;
+  }
+  c += `<line x1="84" x2="84" y1="48" y2="78" stroke="#fff" stroke-width="2"/><line x1="69" x2="99" y1="63" y2="63" stroke="#fff" stroke-width="2"/><circle cx="84" cy="63" r="6" fill="none" stroke="#fff" stroke-width="2"/>`;
+  cd.innerHTML = c;
+
+  // 4.7 stemapparaat: noot + centwijzer
+  const tu = document.getElementById('tuner'); let n = '';
+  const ox = 190, oy = 246, R = 112;
+  const pt = (cent, r) => { const a = Math.PI * (0.5 - cent/100*0.8); return [ox + r*Math.cos(a), oy - r*Math.sin(a)]; };
+  const [gx1,gy1] = pt(-5, R), [gx2,gy2] = pt(5, R);
+  n += `<path d="M ${pt(-5,R-22).join(' ')} L ${gx1} ${gy1} A ${R} ${R} 0 0 1 ${gx2} ${gy2} L ${pt(5,R-22).join(' ')} A ${R-22} ${R-22} 0 0 0 ${pt(-5,R-22).join(' ')} Z" fill="#2e8b57"/>`;
+  for (let k = -50; k <= 50; k += 10) { const [a1,b1] = pt(k, R), [a2,b2] = pt(k, R - (k % 50 === 0 ? 26 : 14)); n += `<line x1="${a1}" y1="${b1}" x2="${a2}" y2="${b2}" stroke="#FF9900" stroke-width="${k===0?4:2.5}"/>`; }
+  [-50, 0, 50].forEach(k => { const [a,b] = pt(k, R + 12); n += `<text x="${a}" y="${b}" fill="#FFCC99" font-size="13" text-anchor="middle">${k > 0 ? '+' : ''}${k}</text>`; });
+  const [nx, ny] = pt(-3, R - 6);
+  n += `<line x1="${ox}" y1="${oy}" x2="${nx}" y2="${ny}" stroke="#fff" stroke-width="3.5"/><circle cx="${ox}" cy="${oy}" r="9" fill="#CC99CC"/>`;
+  n += `<text x="${ox}" y="66" fill="#FF9900" font-size="72" font-weight="700" text-anchor="middle">A<tspan font-size="34" dy="6">4</tspan></text>`;
+  n += `<text x="${ox}" y="96" fill="#CC99CC" font-size="17" text-anchor="middle">439,2 HZ · −3 CENT</text>`;
+  tu.innerHTML = n;
+
+  // 4.13 licht & spectrum: 8 banden + NIR (voorbeeld: warmwitte LED-lamp)
+  const ls = document.getElementById('lspec'); let L = '';
+  const bands = [['415','#7f3fbf',0.10],['445','#3f4fdf',0.30],['480','#2f9fdf',0.22],['515','#2fbf5f',0.38],
+                 ['555','#9fdf2f',0.62],['590','#ffd21f',0.86],['630','#ff7f1f',0.95],['680','#e0302f',0.55],['NIR','#888',0.18]];
+  const BH = 170, bw = 380 / bands.length;
+  for (let i = 0; i <= 3; i++) L += `<line x1="0" x2="380" y1="${6+i*54.6}" y2="${6+i*54.6}" stroke="#2a2a3a"/>`;
+  bands.forEach((b, i) => {
+    const h = b[2] * (BH - 10), x = i * bw + 4;
+    L += `<rect x="${x}" y="${BH - h}" width="${bw - 8}" height="${h}" rx="5" fill="${b[1]}"/>`;
+    L += `<text x="${x + (bw-8)/2}" y="${BH + 16}" fill="#bbb" font-size="12" text-anchor="middle">${b[0]}</text>`;
+  });
+  L += `<text x="380" y="${BH + 32}" fill="#888" font-size="11" text-anchor="end">GOLFLENGTE (NM)</text>`;
+  ls.innerHTML = L;
+</script>
+</body>
+</html>

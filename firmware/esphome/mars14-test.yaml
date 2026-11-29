@@ -1,0 +1,229 @@
+# =====================================================================
+#  M.A.R.S. 14 – first bring-up test for the Waveshare ESP32-S3-Touch-LCD-3.5 (Rev2.0)
+#  Tests: display + backlight, colour order, touch, I2C scan (on screen and in the log),
+#         TCA9554 IO expander (LCD reset).
+#  No Wi-Fi needed: flash and watch the log over the USB-C cable.
+#
+#  Pins: Waveshare example 08_gfx_helloworld.ino (SPI SCLK 5 / MOSI 1 / MISO 2, DC 3,
+#  backlight 6, I2C SDA 8 / SCL 7, TCA9554 at 0x20 with LCD reset on EXIO1) and a working
+#  ESPHome config from the Home Assistant forum (CS on EXIO2, colour order BGR).
+#  Usage:  esphome run mars14-test.yaml   (see TESTEN.md)
+# =====================================================================
+
+esphome:
+  name: mars14-test
+  friendly_name: M.A.R.S. 14 test
+  on_boot:
+    priority: -100            # after all components are set up
+    then:
+      - lambda: id(do_i2c_scan).execute();
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # log over the USB-C cable
+  level: DEBUG
+
+# ---------- I2C bus A (on-board chips; later also the sensors) ----------
+i2c:
+  - id: i2c_bus
+    sda: GPIO8
+    scl: GPIO7
+    scan: true
+    frequency: 400kHz
+
+# ---------- TCA9554 IO expander (LCD reset = EXIO1, LCD CS = EXIO2) ----------
+pca9554:
+  - id: exio
+    address: 0x20
+    i2c_id: i2c_bus
+
+# ---------- backlight ----------
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: backlight_pwm
+    frequency: 2000Hz
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    id: backlight
+    name: Schermverlichting
+    restore_mode: ALWAYS_ON
+    gamma_correct: 1
+
+# ---------- display ----------
+spi:
+  id: display_spi
+  clk_pin: GPIO5
+  mosi_pin: GPIO1
+  miso_pin: GPIO2
+
+font:
+  - file: { type: gfonts, family: Antonio, weight: 700 }
+    id: f_big
+    size: 34
+  - file: { type: gfonts, family: Antonio, weight: 400 }
+    id: f_small
+    size: 20
+
+globals:
+  - id: touch_x
+    type: int
+    initial_value: "-1"
+  - id: touch_y
+    type: int
+    initial_value: "-1"
+  - id: touch_count
+    type: int
+    initial_value: "0"
+  - id: raw_hist                  # last 4 taps: raw x, raw y (for calibration)
+    type: std::array<int, 8>
+    initial_value: "{-1,-1,-1,-1,-1,-1,-1,-1}"
+  - id: i2c_found
+    type: std::string
+    initial_value: '"(scan loopt...)"'
+
+script:
+  - id: do_i2c_scan
+    then:
+      - lambda: |-
+          // Same addresses we expect on this board (see docs/hardware/bedrading.md)
+          auto naam = [](uint8_t a) -> const char * {
+            switch (a) {
+              case 0x18: return "ES8311 audio";
+              case 0x20: return "TCA9554 IO";
+              case 0x29: return "VL53L1X laser";
+              case 0x2C: return "QMC5883P kompas";
+              case 0x33: return "MLX90640 warmte";
+              case 0x39: return "AS7341 licht";
+              case 0x62: return "SCD40 CO2";
+              case 0x77: return "BMP390 druk";
+              case 0x34: return "AXP2101 voeding";
+              case 0x38: return "FT6336 touch";
+              case 0x44: return "SHT45";
+              case 0x51: return "PCF85063 klok";
+              case 0x6B: return "QMI8658 IMU";
+              default:   return "?";
+            }
+          };
+          std::string uit;
+          int n = 0;
+          for (uint8_t a = 0x08; a < 0x78; a++) {
+            if (id(i2c_bus)->write(a, nullptr, 0) == i2c::ERROR_OK) {
+              char regel[48];
+              snprintf(regel, sizeof(regel), "0x%02X %s\n", a, naam(a));
+              uit += regel;
+              n++;
+              ESP_LOGI("mars14", "I2C gevonden: 0x%02X  %s", a, naam(a));
+            }
+          }
+          if (n == 0) uit = "geen apparaten gevonden!\n";
+          id(i2c_found) = uit;
+          ESP_LOGI("mars14", "I2C-scan klaar: %d apparaten", n);
+
+interval:
+  - interval: 30s             # repeat the scan in the log, in case the boot log was missed
+    then:
+      - script.execute: do_i2c_scan
+
+display:
+  - platform: mipi_spi
+    id: scherm
+    model: ST7796
+    spi_id: display_spi
+    dc_pin: GPIO3
+    reset_pin:
+      pca9554: exio
+      number: 1
+    rotation: 90
+    spi_mode: MODE1
+    color_order: BGR
+    pixel_mode: 16bit
+    invert_colors: true       # IPS-paneel: zonder dit zijn de kleuren negatief (getest 18-11)
+    update_interval: 500ms
+    lambda: |-
+      const auto OR = Color(255, 153, 0), LI = Color(204, 153, 204), BL = Color(153, 153, 255),
+                 PE = Color(255, 204, 153), ZW = Color(0, 0, 0);
+      it.fill(ZW);
+      // LCARS frame: left column + top bar with a rounded elbow
+      it.filled_rectangle(0, 0, 70, 150, OR);
+      it.filled_rectangle(0, 155, 70, 80, LI);
+      it.filled_rectangle(0, 240, 70, 80, BL);
+      it.filled_rectangle(70, 0, 410, 44, OR);
+      it.filled_rectangle(70, 44, 20, 20, OR);    // inner corner of the elbow ...
+      it.filled_circle(90, 64, 20, ZW);           // ... rounded off with a black circle
+      it.print(95, 3, id(f_big), ZW, TextAlign::TOP_LEFT, "M.A.R.S. 14  TEST");
+      // colour check: these three must look red, green and blue
+      it.filled_rectangle(100, 70, 60, 40, Color(255, 0, 0));
+      it.filled_rectangle(170, 70, 60, 40, Color(0, 255, 0));
+      it.filled_rectangle(240, 70, 60, 40, Color(0, 0, 255));
+      it.print(310, 78, id(f_small), PE, TextAlign::TOP_LEFT, "ROOD GROEN BLAUW?");
+      // I2C scan result
+      it.print(100, 120, id(f_small), OR, TextAlign::TOP_LEFT, "I2C-SCAN:");
+      {   // the font has no newline glyph: print the list line by line
+        const std::string &s = id(i2c_found);
+        size_t start = 0; int y = 145;
+        while (start < s.size()) {
+          size_t eind = s.find('\n', start);
+          if (eind == std::string::npos) eind = s.size();
+          it.print(100, y, id(f_small), PE, TextAlign::TOP_LEFT, s.substr(start, eind - start).c_str());
+          y += 24; start = eind + 1;
+        }
+      }
+      // calibration crosses in the four corners (tap 1-2-3-4)
+      {
+        const int px[4] = {30, 450, 450, 30}, py[4] = {30, 30, 290, 290};
+        for (int i = 0; i < 4; i++) {
+          it.line(px[i] - 12, py[i], px[i] + 12, py[i], Color(255, 255, 255));
+          it.line(px[i], py[i] - 12, px[i], py[i] + 12, Color(255, 255, 255));
+          it.printf(px[i] + (i == 1 || i == 2 ? -28 : 16), py[i] + (i < 2 ? 4 : -28), id(f_small),
+                    Color(255, 255, 255), TextAlign::TOP_LEFT, "%d", i + 1);
+        }
+      }
+      // touch
+      it.print(310, 120, id(f_small), OR, TextAlign::TOP_LEFT, "TOUCH:");
+      if (id(touch_count) == 0) {
+        it.print(310, 145, id(f_small), PE, TextAlign::TOP_LEFT, "raak het scherm aan");
+      } else {
+        it.printf(310, 145, id(f_small), PE, TextAlign::TOP_LEFT, "x %d  y %d", id(touch_x), id(touch_y));
+        it.printf(310, 170, id(f_small), PE, TextAlign::TOP_LEFT, "aantal: %d", id(touch_count));
+        // raw values of the last 4 taps, oldest first (tap 1 = top line)
+        int n = std::min(id(touch_count), 4);
+        for (int k = 0; k < n; k++) {
+          int slot = (id(touch_count) - n + k) % 4;
+          it.printf(310, 200 + k * 22, id(f_small), Color(255, 255, 255), TextAlign::TOP_LEFT,
+                    "tik %d: ruw %d, %d", k + 1, id(raw_hist)[slot * 2], id(raw_hist)[slot * 2 + 1]);
+        }
+        it.filled_circle(id(touch_x), id(touch_y), 10, BL);
+      }
+
+# ---------- touch ----------
+touchscreen:
+  - platform: ft63x6
+    id: touch
+    i2c_id: i2c_bus
+    display: scherm
+    transform:
+      swap_xy: true
+      mirror_x: false
+      mirror_y: true
+    on_touch:
+      - lambda: |-
+          id(touch_x) = touch.x;
+          id(touch_y) = touch.y;
+          int slot = id(touch_count) % 4;
+          id(raw_hist)[slot * 2] = touch.x_raw;
+          id(raw_hist)[slot * 2 + 1] = touch.y_raw;
+          id(touch_count) += 1;
+          ESP_LOGI("mars14", "Touch: x=%d y=%d  (raw x=%d y=%d)", touch.x, touch.y, touch.x_raw, touch.y_raw);

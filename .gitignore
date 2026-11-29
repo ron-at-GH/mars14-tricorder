@@ -1,0 +1,25 @@
+# Private working files (personal order list, raw renders) – never publish
+_prive/
+
+# ESPHome secrets and build output
+secrets.yaml
+.esphome/
+**/.esphome/
+
+# OS / editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+*.bak
+*~
+
+# Own photos (phone photos can contain GPS/EXIF data) – strip metadata before publishing
+eigen fotos/
+
+# Sliced print files are printer-specific (CraftBot / CraftWare): slice the STL files yourself
+*.gcode
+
+# Your own Home Assistant entities (copy tools/ha_entiteiten_voorbeeld.py) and the firmware generated from them
+tools/ha_entiteiten.py
+tools/__pycache__/
+firmware/esphome/mars14-demo.yaml

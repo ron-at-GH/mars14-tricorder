@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>M.A.R.S. 14 – bedradingsschema</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; background:#fff; font-family:'Antonio','Arial Narrow',Arial,sans-serif; }
+  svg text { font-family:'Antonio','Arial Narrow',Arial,sans-serif; }
+</style>
+</head>
+<body>
+<svg id="s" width="1400" height="1000" viewBox="0 0 1400 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const S = document.getElementById('s');
+let o = '';
+const C = { or:'#FF9900', pe:'#FFCC99', li:'#CC99CC', bl:'#9999FF', rd:'#CC6666', ink:'#1b1b22', mut:'#666',
+            v:'#d62828', g:'#1b1b1b', sda:'#1f5fd6', scl:'#e0b400', line:'#c9c9d6' };
+const t = (x, y, s, txt, opt = {}) => o += `<text x="${x}" y="${y}" font-size="${s}" fill="${opt.c||C.ink}" font-weight="${opt.w||400}" text-anchor="${opt.a||'start'}" letter-spacing="${opt.ls??0.5}">${txt}</text>`;
+const r = (x, y, w, h, opt = {}) => o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${opt.rx??10}" fill="${opt.f||'#fff'}" stroke="${opt.s||C.ink}" stroke-width="${opt.sw??2}" ${opt.dash?'stroke-dasharray="6 4"':''}/>`;
+const pl = (pts, c, w = 3.2) => o += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const dot = (x, y, c) => o += `<circle cx="${x}" cy="${y}" r="4.5" fill="${c}" stroke="#000" stroke-width="1"/>`;
+const lab = (x, y, s) => { o += `<rect x="${x-5}" y="${y-14}" width="${s.length*6.4+10}" height="19" rx="9" fill="#fff" stroke="${C.line}"/>`; t(x, y, 12, s, { c:C.mut, ls:0.3 }); };
+const WC = [C.v, C.g, C.sda, C.scl];   // 3V3, GND, SDA, SCL
+
+// ---------- titel ----------
+o += `<rect x="20" y="18" width="40" height="44" rx="22" fill="${C.or}"/><rect x="66" y="18" width="1080" height="44" fill="${C.li}"/><rect x="1152" y="18" width="228" height="44" rx="22" fill="${C.bl}"/>`;
+t(84, 50, 26, 'M.A.R.S. 14 · BEDRADINGSSCHEMA', { w:700, ls:2 });
+t(1360, 49, 14, 'V0.3 · 16-11-2026', { a:'end', ls:1 });
+
+// ---------- hoofdbord ----------
+r(30, 90, 410, 560, { f:'#f6f6fa', rx:18, sw:3 });
+o += `<rect x="30" y="90" width="410" height="40" rx="18" fill="${C.or}"/><rect x="30" y="112" width="410" height="18" fill="${C.or}"/>`;
+t(48, 118, 19, 'WAVESHARE ESP32-S3-TOUCH-LCD-3.5 (V2)', { w:700 });
+t(48, 156, 14, 'ESP32-S3R8 · 16 MB FLASH · 8 MB PSRAM · 3,5" TOUCH', { c:C.mut });
+t(48, 188, 15, 'OP HET BORD · I²C-BUS A (SDA GPIO 8 · SCL GPIO 7):', { w:600 });
+[['FT6336 touch', '0x38'], ['QMI8658 beweging (IMU)', '0x6B'], ['PCF85063 klok (RTC)', '0x51'], ['AXP2101 lader / voeding', '0x34'],
+ ['ES8311 audio-codec', '0x18'], ['TCA9554 IO-expander', '0x20–27']].forEach((d, i) => { t(62, 214 + i*22, 15, '• ' + d[0]); t(318, 214 + i*22, 15, d[1], { c:C.mut }); });
+t(48, 362, 15, 'INTERN AANGESLOTEN (NIETS TE BEDRADEN):', { w:600 });
+t(62, 386, 14, 'I²S ES8311: MCLK 12 · BCLK 13 · WS 15', { c:C.mut });
+t(62, 406, 14, '                 DOUT 16 · DIN 14', { c:C.mut });
+t(62, 426, 14, 'micro-SD (1-bit): CLK 11 · CMD 10 · D0 9', { c:C.mut });
+t(62, 446, 14, 'microfoon → ES8311 → versterker → SPK', { c:C.mut });
+t(62, 476, 12, 'GPIO-nummers: Waveshare-voorbeeldcode + pinout', { c:C.mut });
+// TF + RTC
+r(14, 520, 36, 56, { f:C.pe, rx:6 }); t(62, 553, 13, 'micro-SD-slot (kaart 8–32 GB, FAT32)', { w:600 });
+r(14, 590, 36, 36, { f:'#eee', rx:6, dash:true }); t(62, 613, 13, 'RTC-BAT (SH1.0) · optioneel', { c:C.mut });
+
+// ---------- header (labels binnen het blok) ----------
+const hx = 462, hw = 138, hy = 168;
+const pins = [['3V3', C.v, 32], ['GND', '#bbb', 30], ['SDA · GPIO 8', '#7aa7ff', 28], ['SCL · GPIO 7', C.scl, 26],
+              ['3V3', C.v, 31], ['GND', '#bbb', 29], ['SDA-B · GPIO 47', '#7aa7ff', 21], ['SCL-B · GPIO 48', C.scl, 23]];
+r(hx, hy, hw, 30 + pins.length*34, { f:'#222', rx:8, s:'#000' });
+t(hx + hw/2, hy - 10, 13, '2,54 MM-HEADER', { a:'middle', w:700 });
+const pinY = i => hy + 34 + i*34;
+pins.forEach((p, i) => { o += `<rect x="${hx+hw-28}" y="${pinY(i)-9}" width="22" height="18" fill="#d4af37" stroke="#000"/>`; t(hx+hw-17, pinY(i) + 4, 11, p[2], { a:"middle", w:700, c:"#000" }); t(hx + 10, pinY(i) + 5, 13.5, p[0], { w:600, c:p[1] }); });
+o += `<line x1="${hx+6}" x2="${hx+hw-6}" y1="${pinY(3)+17}" y2="${pinY(3)+17}" stroke="#666" stroke-dasharray="4 3"/>`;
+t(hx + hw/2, hy + 30 + pins.length*34 + 18, 12.5, 'goud = pinnummer header', { a:'middle', c:C.mut, w:600 });
+t(hx + hw/2, hy + 30 + pins.length*34 + 33, 12.5, '(Waveshare-pinout)', { a:'middle', c:C.mut, w:600 });
+const PX = hx + hw - 8;
+
+// ---------- connectoren onderrand ----------
+const conn = (x, lab1) => { o += `<rect x="${x}" y="642" width="44" height="16" fill="#eee" stroke="#000"/>`; t(x + 22, 634, 12.5, lab1, { a:'middle', w:700 }); };
+conn(95, 'BAT · MX1.25'); conn(240, 'SPK · MX1.25'); conn(370, 'USB-C');
+
+// accu
+r(40, 730, 170, 92, { f:'#e9eef5', rx:12 });
+t(125, 760, 16, 'LiPo 3,7 V 2000 mAh', { a:'middle', w:700 }); t(125, 782, 13, 'EEMB LP103454 · 55×34×10 mm', { a:'middle', c:C.mut }); t(125, 804, 13, 'met beveiligingsprint', { a:'middle', c:C.mut });
+pl([[108,658],[108,730]], C.v, 4); pl([[124,658],[124,730]], C.g, 4);
+t(102, 700, 14, '+', { a:'end', c:C.v, w:700 }); t(130, 700, 14, '−', { w:700 });
+t(40, 846, 12.5, 'JST-PH → MX1.25 omsolderen', { c:C.rd, w:600 });
+t(40, 863, 12.5, 'polariteit METEN vóór insteken', { c:C.rd, w:600 });
+// speaker
+r(232, 730, 150, 92, { f:'#f3eef6', rx:12 });
+o += `<circle cx="268" cy="776" r="22" fill="#ddd" stroke="#000" stroke-width="2"/><circle cx="268" cy="776" r="9" fill="#888"/>`;
+t(298, 768, 15, 'SPEAKER', { w:700 }); t(298, 788, 12, '8 Ω · 1–2 W', { c:C.mut }); t(298, 805, 12, '2030 cavity', { c:C.mut });
+pl([[255,658],[255,754]], '#777', 3.5); pl([[271,658],[271,754]], C.g, 3.5);
+// USB
+t(392, 690, 12, 'laden + flashen', { a:'middle', c:C.mut }); t(392, 706, 12, '(5 V USB-lader)', { a:'middle', c:C.mut });
+
+// ---------- sensormodules ----------
+const mod = (x, y, w, h, name, addr, sub, place, k, extra) => {
+  r(x, y, w, h, { f:'#fff', rx:12, sw:2.5 });
+  o += `<rect x="${x}" y="${y}" width="10" height="${h}" rx="5" fill="${k}"/>`;
+  t(x + 22, y + 26, 18, name, { w:700 });
+  t(x + w - 12, y + 26, 15, addr, { a:'end', w:700, c:C.mut });
+  t(x + 22, y + 47, 13, sub, { c:C.mut });
+  t(x + 22, y + 66, 13, place, { c:'#4a4a8a' });
+  if (extra) t(x + 22, y + 86, 13, extra, { c:C.rd, w:600 });
+};
+// bus A-keten: BMP390 → SHT45 → AS7341 → MLX90640 → VL53L1X (+ QMC5883P op pinrij SHT45)
+mod(640, 120, 165, 96, 'BMP390', '0x77', 'luchtdruk · Qwiic ×2', 'tussenwand kamer', C.bl);
+mod(830, 120, 165, 96, 'SHT45', '0x44', 'temp + RV · Qwiic ×2', 'vloer kamer', C.li);
+mod(1020, 120, 165, 96, 'AS7341', '0x39', 'licht · Qwiic ×2', 'onder lichtvenster', C.pe);
+mod(1210, 120, 175, 96, 'MLX90640', '0x33', 'warmtebeeld · Qwiic ×2', 'eindwand (kop)', C.rd);
+mod(1210, 300, 175, 110, 'VL53L1X', '0x29', 'CJMCU-531 · solderen', 'eindwand (kop)', C.pe, 'XSHUT + GPIO1 open');
+mod(830, 300, 165, 110, 'QMC5883P', '0x2C', 'GY-271 · solderen', 'tussenwand kamer', C.or, 'opdruk HP 5883 · scan!');
+mod(640, 470, 190, 110, 'SCD40', '0x62', 'CO₂ · Qwiic', 'vloer sensorkamer', C.bl, 'max. 100 kHz → bus B');
+
+// ---------- draden ----------
+[0,1,2,3].forEach(i => pl([[PX, pinY(i)], [606 + i*8, pinY(i)], [606 + i*8, 150 + i*12], [640, 150 + i*12]], WC[i]));
+[0,1,2,3].forEach(i => { pl([[805, 150 + i*12], [830, 150 + i*12]], WC[i]); pl([[995, 150 + i*12], [1020, 150 + i*12]], WC[i]); pl([[1185, 150 + i*12], [1210, 150 + i*12]], WC[i]); });
+[0,1,2,3].forEach(i => pl([[1260 + i*12, 216], [1260 + i*12, 300]], WC[i]));
+[0,1,2,3].forEach(i => pl([[870 + i*12, 216], [870 + i*12, 300]], WC[i]));
+[4,5,6,7].forEach((p, i) => pl([[PX, pinY(p)], [606 + i*8, pinY(p)], [606 + i*8, 500 + i*12], [640, 500 + i*12]], WC[i]));
+[0,1,2,3].forEach(i => { dot(1260 + i*12, 300, WC[i]); dot(870 + i*12, 216, WC[i]); dot(870 + i*12, 300, WC[i]); });
+
+lab(604, 106, 'Qwiic → dupont · 20 cm');
+lab(784, 96, 'Qwiic 11 cm');
+lab(972, 106, 'Qwiic 11 cm');
+lab(1162, 96, 'Qwiic 11 cm');
+lab(925, 268, 'gesoldeerd op pinrij SHT45');
+lab(1112, 290, 'Qwiic → solderen');
+lab(646, 456, 'Qwiic → dupont · 20 cm');
+
+o += `<rect x="640" y="236" width="205" height="30" rx="15" fill="${C.or}"/>`; t(742, 257, 15, 'BUS A · 400 KHZ · GPIO 8/7', { a:'middle', w:700 });
+o += `<rect x="640" y="592" width="250" height="30" rx="15" fill="${C.bl}"/>`; t(765, 613, 15, 'BUS B · 100 KHZ · GPIO 47/48', { a:'middle', w:700 });
+
+// ---------- legenda ----------
+r(900, 470, 480, 110, { f:'#f6f6fa', rx:12, sw:1.5 });
+t(920, 498, 15, 'DRAADKLEUREN (QWIIC-STANDAARD)', { w:700 });
+[['3V3', C.v], ['GND', C.g], ['SDA', C.sda], ['SCL', C.scl]].forEach((d, i) => { pl([[920 + i*112, 526], [954 + i*112, 526]], d[1], 5); t(962 + i*112, 531, 14, d[0], { w:600 }); });
+o += `<circle cx="928" cy="560" r="4.5" fill="#888" stroke="#000"/>`; t(942, 565, 13, '= soldeerpunt  ·  alle sensoren op 3,3 V (nooit 5 V)', { c:C.mut });
+
+// ---------- aandachtspunten (2 kolommen) ----------
+r(470, 660, 910, 320, { f:'#fff', rx:12, sw:2 });
+o += `<rect x="470" y="660" width="910" height="34" rx="12" fill="${C.li}"/><rect x="470" y="680" width="910" height="14" fill="${C.li}"/>`;
+t(488, 684, 17, 'AANDACHTSPUNTEN', { w:700, ls:1.5 });
+const col = (x, items) => { let y = 722; items.forEach(([h, lines]) => { t(x, y, 14, h, { w:700, c:'#c76d00' }); lines.forEach((l, j) => t(x + 112, y + j*21, 13.5, l)); y += lines.length*21 + 12; }); };
+col(490, [
+  ['TWEE I²C-BUSSEN', ['Bus A (400 kHz): bordchips + 6 sensoren,', 'zodat het warmtebeeld snel blijft.', 'De SCD40 kan max. 100 kHz → eigen bus B', 'op GPIO 47 (SDA) en 48 (SCL).']],
+  ['VOEDING', ['Alles op 3,3 V. De SCD40 trekt pieken tot', '±200 mA: bij storingen een elco van 47 µF', 'dicht bij de SCD40 tussen 3V3 en GND.']],
+  ['PULL-UPS', ['Elk bordje heeft eigen pull-ups. Meet', 'spanningsloos SDA → 3V3: moet > 1 kΩ zijn,', 'anders jumpers van 1–2 bordjes doorkrassen.']],
+]);
+col(945, [
+  ['KABELLENGTE', ['Bus A < 50 cm; in de behuizing 11 cm-kabels.']],
+  ['LICHT', ['AS7341 met chip omhoog onder het venster +', 'diffuser; LED-kant naar buiten.']],
+  ['ACCU', ['Polariteit meten vóór het insteken', '(het V2-bord heeft ompoolbeveiliging).']],
+  ['KOMPAS', ['Messing/RVS-schroeven rond het kompas,', 'weg van speakermagneet en stroomdraden.']],
+  ['HEADER', ['Vrij: GPIO 17, 18, 21, 38–42, 47, 48.', 'Niet: 9–11 (SD), 19/20 (USB), 0/45/46', '(opstart), 43/44 (log). Pin 1 = BAT, 2 = 5 V!']],
+]);
+
+S.innerHTML = o;
+</script>
+</body>
+</html>

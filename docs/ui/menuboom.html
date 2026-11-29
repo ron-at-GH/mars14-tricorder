@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8">
+<title>M.A.R.S. 14 menuboom</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; background: #fff; }
+  body { font-family: 'Antonio', 'Arial Narrow', Arial, sans-serif; color: #111; }
+  .blad { width: 297mm; height: 210mm; padding: 9mm 10mm 7mm; display: flex; flex-direction: column; overflow: hidden; }
+  /* LCARS header: elbow + bars */
+  .lcars { display: grid; grid-template-columns: 34mm 1fr auto; grid-template-rows: 9mm 5mm; column-gap: 2mm; }
+  .elleboog { grid-row: 1 / 3; background: #FF9900; border-radius: 9mm 0 0 0; position: relative; }
+  .elleboog::after { content: ""; position: absolute; right: 0; bottom: 0; width: 10mm; height: 5mm; background: #fff;
+                     border-radius: 4mm 0 0 0; }
+  .balk { background: #FF9900; height: 3.2mm; align-self: start; border-radius: 0 2mm 2mm 0; }
+  .titel { grid-row: 1 / 3; grid-column: 3; font-size: 25pt; font-weight: 700; color: #FF9900; line-height: 1;
+            letter-spacing: .5pt; text-align: right; }
+  .titel small { display: block; font-size: 9pt; color: #8a6a9a; letter-spacing: 1pt; font-weight: 600; margin-top: 1.5mm; }
+  .balk2 { grid-column: 2; grid-row: 2; background: #CC99CC; height: 2.2mm; align-self: end; border-radius: 0 1.1mm 1.1mm 0; width: 55%; }
+  /* main menu + columns */
+  .hoofd { text-align: center; margin: 3mm 0 0; }
+  .hoofd span { display: inline-block; background: #FF9900; color: #000; font-weight: 700; font-size: 13pt;
+                 padding: 1.2mm 9mm; border-radius: 5mm; letter-spacing: 1pt; }
+  .verdeel { height: 4mm; margin: 0 calc(12.5% - 1mm); border: .5mm solid #bbb; border-bottom: 0; border-radius: 2mm 2mm 0 0;
+              position: relative; }
+  .verdeel::before { content: ""; position: absolute; left: 50%; top: -3mm; height: 3mm; border-left: .5mm solid #bbb; }
+  .kolommen { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: auto 1fr; column-gap: 4mm;
+               flex: 1; min-height: 0; }
+  .kolom { grid-row: 1; }
+  .kolom:nth-of-type(4) { grid-column: 4; grid-row: 1 / 3; }
+  /* sensors -> screens panel */
+  .sensoren { grid-column: 1 / 4; grid-row: 2; align-self: end; margin: 0 0 1mm; }
+  .skop { display: flex; align-items: center; gap: 2mm; margin-bottom: 1.6mm; }
+  .skop b { background: #CC6666; color: #000; border-radius: 3mm 0 0 3mm; padding: .6mm 3mm; font-size: 11pt;
+             letter-spacing: .6pt; }
+  .skop i { flex: 1; height: 2.4mm; background: #CC6666; border-radius: 0 1.2mm 1.2mm 0; }
+  .skop span { font-size: 7.4pt; color: #666; }
+  .srijen { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; row-gap: 1.3mm; }
+  .srij { display: grid; grid-template-columns: 25mm 1fr auto; align-items: center; column-gap: 2mm; }
+  .spil { border-radius: 2.6mm; padding: .5mm 2.2mm; font-size: 8.6pt; font-weight: 700; letter-spacing: .3pt;
+           display: flex; justify-content: space-between; }
+  .spil.aan { background: #CC6666; color: #000; }
+  .spil.binnen { border: .45mm solid #CC6666; color: #222; }
+  .spil.onderweg { border: .4mm dashed #c4c4cc; color: #999; font-weight: 600; }
+  .meet { font-size: 7.6pt; color: #333; line-height: 1.15; }
+  .meet small { color: #999; margin-left: 1mm; }
+  .chips { display: flex; gap: .9mm; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font-size: 7.2pt; font-weight: 700; border-radius: 2mm; padding: .1mm 1.6mm; }
+  .chip.nu { background: var(--k); color: #000; }
+  .chip.later { border: .35mm dashed var(--k); color: #666; font-weight: 600; }
+  .kop { background: var(--k); color: #000; border-radius: 4mm 4mm 1mm 1mm; padding: 1.4mm 3mm 1.6mm; }
+  .kop b { font-size: 17pt; margin-right: 2mm; }
+  .kop span { font-size: 13pt; font-weight: 700; letter-spacing: .5pt; }
+  .kop small { display: block; font-size: 6.6pt; letter-spacing: .4pt; font-weight: 600; opacity: .8; }
+  .knoppen { font-size: 6.6pt; color: #666; margin: .4mm 0 0 1mm; letter-spacing: .2pt; }
+  .kopk { margin: .8mm 0 0 2mm; }
+  /* tree */
+  ul { list-style: none; margin: 0; padding: 0 0 0 4.5mm; }
+  ul.tak { padding-left: 3mm; margin-top: 1.2mm; }
+  li { position: relative; padding: .9mm 0 0 2.5mm; }
+  li::before { content: ""; position: absolute; left: -1.5mm; top: 0; bottom: 0; border-left: .45mm solid #c8c8d0; }
+  li:last-child::before { bottom: auto; height: 3.9mm; }
+  li::after { content: ""; position: absolute; left: -1.5mm; top: 3.9mm; width: 3.4mm; border-top: .45mm solid #c8c8d0; }
+  .pil { display: flex; align-items: center; gap: 1.6mm; border-radius: 3mm; padding: .7mm 2.4mm; font-size: 9.6pt;
+          font-weight: 600; letter-spacing: .3pt; min-height: 6mm; }
+  .pil .nr { font-weight: 700; min-width: 7mm; }
+  .pil .naam { flex: 1; }
+  .pil .st { font-size: 9pt; }
+  .pil.echt { background: var(--k); color: #000; }
+  .pil.menu { background: #2a2a36; color: var(--k); }
+  .pil.demo { background: #fff; color: #222; border: .45mm solid var(--k); }
+  .pil.volgt { background: #fff; color: #999; border: .4mm dashed #c4c4cc; font-weight: 400; }
+  /* footer */
+  .voet { display: grid; grid-template-columns: auto 1fr auto; gap: 6mm; align-items: end; margin-top: 2mm;
+           font-size: 7.6pt; color: #444; border-top: .5mm solid #FF9900; padding-top: 1.6mm; }
+  .leg { display: flex; gap: 2.4mm; align-items: center; }
+  .leg .pil { font-size: 7.6pt; min-height: 4.4mm; padding: .2mm 2mm; --k: #9999FF; }
+  .stand { text-align: right; color: #888; }
+</style></head><body>
+<div class="blad">
+  <div class="lcars"><div class="elleboog"></div><div class="balk"></div>
+    <div class="titel">M.A.R.S. 14 · MENUBOOM<small>MULTIPLE ATMOSPHERIC &amp; RADIOMETRIC SENSORS · 14 ZINTUIGEN</small></div>
+    <div class="balk2"></div></div>
+  <div class="hoofd"><span>HOOFDMENU</span></div>
+  <div class="verdeel"></div>
+  <div class="kolommen"><section class="kolom" style="--k:#FF9900"><div class="kop"><b>1</b><span>HUISSYSTEMEN</span><small>HOME ASSISTANT · BEDIENEN EN UITLEZEN</small></div><ul class="tak"><li><div class="pil echt" style="--k:#FF9900"><span class="nr">1.3</span><span class="naam">TECHNIEK</span><span class="st">•</span></div></li><li><div class="pil echt" style="--k:#FF9900"><span class="nr">1.1</span><span class="naam">BEDIENING</span><span class="st">•</span></div><div class="knoppen">WOONKAMER -- · EXTRA -- · TUIN -- · HAL · NACHT -- · ALARM -- · ALLES UIT -- · TV + ITV -- · ALLEEN TV --</div><ul><li><div class="pil echt" style="--k:#FF9900"><span class="nr">1.4</span><span class="naam">AFSTANDSBEDIENING</span><span class="st">•</span></div><div class="knoppen">TV · ITV · AAN /UIT · OK · VOL + · STIL · VOL − · ZENDER + · PLAY / PAUZE · ZENDER − · HOME · BACK · MENU · 0 · 1 · 2 · 3 · 4 · 5 · 6 · 7 · 8 · 9</div></li></ul></li><li><div class="pil echt" style="--k:#FF9900"><span class="nr">1.2</span><span class="naam">GEBRUIKERSDATA</span><span class="st">•</span></div><div class="knoppen">TEMPS · VERMOGEN</div></li></ul></section><section class="kolom" style="--k:#9999FF"><div class="kop"><b>2</b><span>SENSORSCAN</span><small>METEN · GRAFIEK · REGISTREREN</small></div><ul class="tak"><li><div class="pil echt" style="--k:#9999FF"><span class="nr">2.1</span><span class="naam">PARAMETERS</span><span class="st">•</span></div><div class="knoppen">ALLESUIT · KLIMAAT-SET</div><ul><li><div class="pil menu" style="--k:#9999FF"><span class="nr">2.2</span><span class="naam">WEERGAVE</span><span class="st">▸</span></div><ul><li><div class="pil echt" style="--k:#9999FF"><span class="nr">2.5</span><span class="naam">ACTUEEL</span><span class="st">•</span></div></li><li><div class="pil echt" style="--k:#9999FF"><span class="nr">2.4</span><span class="naam">GRAFIEK</span><span class="st">•</span></div><div class="knoppen">MIN/MAX · EXPORT · 5 MIN · 15 MIN · 60 MIN · PAUZE</div></li><li><div class="pil echt" style="--k:#9999FF"><span class="nr">2.3</span><span class="naam">REGISTRATIE</span><span class="st">•</span></div><div class="knoppen">NAAR HA · ZUINIG · − + · START</div></li></ul></li></ul></li></ul></section><section class="kolom" style="--k:#CC99CC"><div class="kop"><b>3</b><span>MEDIA</span><small>RECORDER · TOON · ANALYSER · STREAMING</small></div><div class="knoppen kopk">VOL + · VOL −</div><ul class="tak"><li><div class="pil echt" style="--k:#CC99CC"><span class="nr">3.1</span><span class="naam">RECORDER</span><span class="st">•</span></div><div class="knoppen">DUUR · VOL + · VOL − · OPNEMEN · M1–M6 · AFSPELEN · WIS BLOK</div></li><li><div class="pil echt" style="--k:#CC99CC"><span class="nr">3.2</span><span class="naam">TOONGENERATOR</span><span class="st">•</span></div><div class="knoppen">VOL + · VOL − · SINUS · BLOK · RUIS · SWEEP · 440 HZ · 1 KHZ · START</div></li><li><div class="pil echt" style="--k:#CC99CC"><span class="nr">3.3</span><span class="naam">ANALYSER</span><span class="st">•</span></div><div class="knoppen">PIEKVAST · LOG /LIN · GEHOOR-MASKER · PAUZE · OPSLAAN</div></li><li><div class="pil echt" style="--k:#CC99CC"><span class="nr">3.4</span><span class="naam">STREAMING</span><span class="st">•</span></div><div class="knoppen">VOL + · VOL − · QMUSIC LIMBURG · L1 RADIO · QMUSIC · NPO RADIO 2 · NPO 3FM · RADIO 538 · STOP</div></li></ul></section><section class="kolom" style="--k:#66CC66"><div class="kop"><b>4</b><span>MEETINSTRUMENTEN</span><small>WATERPAS · LASER · IR · STEMAPPARAAT</small></div><div class="knoppen kopk">PIEPAAN</div><ul class="tak"><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.12</span><span class="naam">KOMPAS</span><span class="st">•</span></div><div class="knoppen">KALI-BREREN · DOELVAST</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.1</span><span class="naam">WATERPAS</span><span class="st">•</span></div><div class="knoppen">NUL · HOUD · 1D / 2D</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.2</span><span class="naam">HOEKMETER</span><span class="st">•</span></div><div class="knoppen">NUL · ABSO-LUUT · VAST-HOUDEN</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.3</span><span class="naam">LASERAFSTAND</span><span class="st">•</span></div><div class="knoppen">MODUS · MEET · WIS · PRECIES · BUNDEL</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.4</span><span class="naam">WARMTEBEELD</span><span class="st">•</span></div><div class="knoppen">SPIEGEL · OMDRAAIEN · OPSLAAN</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.5</span><span class="naam">CONDENSATIE</span><span class="st">•</span></div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.6</span><span class="naam">GELUIDSMETER</span><span class="st">•</span></div><div class="knoppen">MAXHOUD · SNEL · RESETMAX</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.7</span><span class="naam">STEMAPPARAAT</span><span class="st">•</span></div><div class="knoppen">A4440 · GITAAR</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.8</span><span class="naam">TRILLING</span><span class="st">•</span></div><div class="knoppen">WISPIEK</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.9</span><span class="naam">HOOGTE</span><span class="st">•</span></div><div class="knoppen">NUL</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.10</span><span class="naam">STOPWATCH</span><span class="st">•</span></div><div class="knoppen">START · RONDE · RESET</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.11</span><span class="naam">LINIAAL</span><span class="st">•</span></div><div class="knoppen">CM</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.13</span><span class="naam">LICHT &amp; SPECTRUM</span><span class="st">•</span></div><div class="knoppen">LEDUIT · FLIK-KER · IJK− · IJK+</div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.14</span><span class="naam">CO2-METER</span><span class="st">•</span></div></li><li><div class="pil echt" style="--k:#66CC66"><span class="nr">4.15</span><span class="naam">WIFI-ANALYSE</span><span class="st">•</span></div><div class="knoppen">WEER-GAVE · GEIGER · PAUZE</div></li></ul></section><div class="sensoren"><div class="skop"><b>SENSOREN → SCHERMEN</b><i></i><span>• aangesloten · ◐ ligt klaar · ○ onderweg · gevuld = nu · gestippeld = later</span></div><div class="srijen"><div class="srij"><div class="spil aan"><span>SHT45</span><span>•</span></div><div class="meet">temperatuur · luchtvochtigheid · dauwpunt<small>0x44</small></div><div class="chips"><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#66CC66">4.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>AS7341</span><span>•</span></div><div class="meet">licht · kleurspectrum · infrarood<small>0x39</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.13</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>MLX90640</span><span>•</span></div><div class="meet">warmtestraling (32 × 24)<small>0x33</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.4</span><span class="chip nu" style="--k:#66CC66">4.5</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>QMI8658</span><span>•</span></div><div class="meet">versnelling · draaiing<small>op bord</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.1</span><span class="chip nu" style="--k:#66CC66">4.2</span><span class="chip nu" style="--k:#66CC66">4.8</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span><span class="chip later" style="--k:#66CC66">4.12</span></div></div><div class="srij"><div class="spil aan"><span>MICROFOON</span><span>•</span></div><div class="meet">geluid (via ES8311)<small>op bord</small></div><div class="chips"><span class="chip nu" style="--k:#CC99CC">3.1</span><span class="chip nu" style="--k:#CC99CC">3.3</span><span class="chip nu" style="--k:#66CC66">4.6</span><span class="chip nu" style="--k:#66CC66">4.7</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>LUIDSPREKER</span><span>•</span></div><div class="meet">geluid afspelen (uitgang)<small>op bord</small></div><div class="chips"><span class="chip nu" style="--k:#CC99CC">3.1</span><span class="chip nu" style="--k:#CC99CC">3.2</span><span class="chip nu" style="--k:#CC99CC">3.4</span></div></div><div class="srij"><div class="spil aan"><span>TOUCH</span><span>•</span></div><div class="meet">aanraking (FT6336)<small>op bord</small></div><div class="chips"><span class="chip nu" style="--k:#CC6666">ALLE</span></div></div><div class="srij"><div class="spil aan"><span>VL53L1X</span><span>•</span></div><div class="meet">afstand (laser, tot ±4 m)<small>0x29</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.3</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>QMC5883P</span><span>•</span></div><div class="meet">magnetisch veld (kompas)<small>0x2C</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.12</span></div></div><div class="srij"><div class="spil aan"><span>SCD40</span><span>•</span></div><div class="meet">CO₂ (met ventilatieadvies)<small>bus B</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.14</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div><div class="srij"><div class="spil aan"><span>DPS310</span><span>•</span></div><div class="meet">luchtdruk · hoogte<small>0x77</small></div><div class="chips"><span class="chip nu" style="--k:#66CC66">4.9</span><span class="chip nu" style="--k:#9999FF">2.5</span><span class="chip nu" style="--k:#9999FF">2.4</span><span class="chip nu" style="--k:#9999FF">2.3</span></div></div></div></div></div>
+  <div class="voet">
+    <div class="leg"><span class="pil echt">• werkt echt</span><span class="pil demo">○ demo</span>
+      <span class="pil menu" style="--k:#FF9900">▸ menu</span><span class="pil volgt">… volgt</span></div>
+    <div><b>TERUG</b> (linksonder, rood) gaat altijd precies één stap terug · grijze tekst = knoppen op dat scherm ·
+      bestanden op de micro-SD in map MARS14: REG / GRAF / SPEC (CSV), M1–M6 (WAV), IR (BMP + CSV)</div>
+    <div class="stand">35 schermen: 31 echt · 0 demo · 0 volgen<br>
+      automatisch uit tools/gen_demo.py · uitleg per scherm: menuboom.md</div>
+  </div>
+</div></body></html>
