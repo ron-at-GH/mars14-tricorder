@@ -115,6 +115,17 @@ In Home Assistant, enable **"Allow the device to perform Home Assistant actions"
 - **Compass:** 4.12 → KALIBREREN, then turn the device until all six sides have faced up (the screen shows which are missing). The axes of the standing compass board were fitted against the IMU; the heading is tilt-compensated.
 - **Temperature:** the SHT45 sits in the same case as the display, so the firmware subtracts the self-heating (≈ 3.3 °C once warm) and recalculates the humidity at the same dew point.
 
+## Build gallery
+
+| | |
+|---|---|
+| ![Inside: board and sensor chamber](docs/images/foto/binnenkant.jpg) | ![Wiring in the sensor chamber](docs/images/foto/bedrading-sensorkamer.jpg) |
+| **Inside, lid off.** Left the Waveshare board on its brass standoffs (USB-C at the end wall, the PWR push pin through the bottom wall). Right, behind the partition, the sensor chamber: AS7341 on four posts under the light window, the compass standing on the partition, DPS310 and SHT45 in guides along the long walls, the thermal camera and the laser at the end wall. | **Wiring the sensor chamber.** Every sensor gets its own four wires to a splice point under heat-shrink (bus A); the SCD40 has its own bus B. The wires run through the cable channel to the header of the board. |
+| ![4.3 laser distance](docs/images/foto/scherm-laser.jpg) | ![4.12 compass](docs/images/foto/scherm-kompas.jpg) |
+| **4.3 Laser distance** – side view to scale with the beam and spot size, measured here from the back of the case (yellow pill), with a 10 s graph and min/max. | **4.12 Compass** – rotating card, heading and field strength, calibrated over the six sides and tilt-compensated. |
+| ![4.13 light and spectrum](docs/images/foto/scherm-spectrum.jpg) | ![Watch mode](docs/images/foto/scherm-bewaking.jpg) |
+| **4.13 Light & spectrum** – the AS7341's eight colour channels drawn as a rainbow curve, with ≈ lux, ≈ kelvin and the light colour. | **BEWAKING (watch)** – here the sound level with a limit of 60 dB: when crossed, a siren tone, the white LED and an event to Home Assistant. |
+
 ## Known limitations
 
 - The user interface and the manual are in Dutch.

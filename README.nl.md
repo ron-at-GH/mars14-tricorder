@@ -48,6 +48,17 @@ Handleiding met elke knop: [`docs/ui/menuboom.md`](docs/ui/menuboom.md) · [menu
 - **Behuizing (148 × 70 × 28 mm):** [`hardware/stl/`](hardware/stl/) met printinstellingen en montage in [`PRINTEN.md`](hardware/stl/PRINTEN.md); bron [`enclosure.scad`](hardware/enclosure/enclosure.scad).
 - **Firmware:** pas [`tools/gen_demo.py`](tools/gen_demo.py) aan (niet de YAML), kopieer `tools/ha_entiteiten_voorbeeld.py` naar `tools/ha_entiteiten.py` met je eigen Home Assistant-entiteiten en `secrets.yaml.example` naar `secrets.yaml`, draai de generator en daarna `esphome run`.
 
+## Bouwfoto's
+
+| | |
+|---|---|
+| ![Binnenkant: bord en sensorkamer](docs/images/foto/binnenkant.jpg) | ![Bedrading in de sensorkamer](docs/images/foto/bedrading-sensorkamer.jpg) |
+| **Binnenkant, deksel eraf.** Links het Waveshare-bord op zijn messing busjes; rechts achter de tussenwand de sensorkamer met AS7341, kompas, DPS310, SHT45, warmtebeeldcamera en laser. | **Bedrading van de sensorkamer.** Elke sensor eigen draadjes naar een verdeelpunt onder krimpkous (bus A); de SCD40 zit op bus B. |
+| ![4.3 laserafstand](docs/images/foto/scherm-laser.jpg) | ![4.12 kompas](docs/images/foto/scherm-kompas.jpg) |
+| **4.3 Laserafstand** – zijaanzicht op schaal, hier gemeten vanaf de achterkant (gele pil). | **4.12 Kompas** – gekalibreerd over zes kanten, met kantelcompensatie. |
+| ![4.13 licht en spectrum](docs/images/foto/scherm-spectrum.jpg) | ![Bewaking](docs/images/foto/scherm-bewaking.jpg) |
+| **4.13 Licht & spectrum** – acht kleurkanalen als regenboogcurve, ≈ lux en ≈ kelvin. | **BEWAKING** – hier geluid met een grens van 60 dB: sirene, LEDje en een melding naar HA. |
+
 ## Bekende beperkingen
 
 - Lux en kleurtemperatuur zijn nog niet geijkt (de diffuser komt nog).

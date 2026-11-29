@@ -1080,7 +1080,7 @@ w += [label("--", -10, 44, "f44", OR, "TOP_RIGHT", id="ko_graad"),
                "max_value": 100, "value": 0, "bg_color": hexc(PANEEL), "bg_opa": "COVER", "radius": 4,
                "animated": False, "indicator": {"bg_color": hexc(GROEN), "radius": 4}}},
       label("", X0 + 230, 268, "f15", BL, id="ko_doel_l", width=XW - 230),
-      label("QMC5883P · PLAT HOUDEN · MISWIJZING +2,7° · NOG GEEN KANTELCORRECTIE",
+      label("QMC5883P · MET KANTELCORRECTIE (BEWEGINGSSENSOR) · MISWIJZING +2,7°",
             X0, 296, "f12", PE)]
 page("p_kompas", w)
 
