@@ -172,9 +172,10 @@ def frame(pid, titel, kleur, kleur2, zij):
     w += [blok(98, 0, 150, 14, kleur), blok(252, 0, 228, 14, kleur2)]
     w.append(label(titel, -2, -6, "f30", kleur, "TOP_RIGHT", bg_color=hexc(ZW), bg_opa="COVER",
                    pad_left=8, pad_right=2, id=f"tt_{pid}"))
-    # clock · power · wifi · HA: in the first header bar (black on the bar, LCARS style), so the space under the
-    # title stays free (under the title it was cramped against the first content row at y 42)
-    w.append(label("--:-- · USB · DEMO", 104, -1, "f12", ZW, id=f"clk_{pid}"))
+    # time (large) + Wi-Fi · HA (small) in the elbow, black on the elbow colour (LCARS style); under the title it
+    # was cramped against the first content row at y 42
+    w.append(label("--:--", 2, 3, "f24", ZW, width=68, text_align="RIGHT", long_mode="CLIP", id=f"clk_{pid}"))
+    w.append(label("DEMO", 2, 36, "f12", ZW, width=68, text_align="RIGHT", long_mode="CLIP", id=f"net_{pid}"))
     # side column
     top, bodem, gap = 62, 318, 4
     totaal = sum(z[2] for z in zij)
@@ -1260,17 +1261,17 @@ lv_obj_set_style_text_color(t, lv_color_hex(k), 0);
 klok_ids = [f"clk_{p['id'][2:]}" for p in PAGES   # only pages built with frame() have a clock (not 4.11 LINIAAL)
             if any(wd.get("label", {}).get("id") == f"clk_{p['id'][2:]}" for wd in p["widgets"])]
 
-# status line under every title: time (RTC, set from Home Assistant) · Wi-Fi signal · HA connected
+# in the elbow of every page: time (RTC, set from Home Assistant), below it Wi-Fi signal · HA connected
 klok_lambda = """auto t = id(rtc).now();
-char tijd[8], net[24], buf[40];
+char tijd[8], net[24];
 if (t.is_valid()) snprintf(tijd, sizeof(tijd), "%02d:%02d", t.hour, t.minute); else snprintf(tijd, sizeof(tijd), "--:--");
 if (wifi::global_wifi_component->is_connected())
   snprintf(net, sizeof(net), "WIFI %d%s", (int) wifi::global_wifi_component->wifi_rssi(),
            api::global_api_server->is_connected() ? " · HA" : "");
 else snprintf(net, sizeof(net), "GEEN WIFI");
-snprintf(buf, sizeof(buf), "%s · %s", tijd, net);
 """
-klok_lambda += "".join(f"lv_label_set_text(id({k}), buf);\n" for k in klok_ids)
+klok_lambda += "".join(f"lv_label_set_text(id({k}), tijd);\nlv_label_set_text(id(net_{k[4:]}), net);\n"
+                       for k in klok_ids)
 
 # ---- 2.4 GRAFIEK + history (generated C) ----
 gr_sample = f"""// every {GR_STAP} s: store all quantities in the ring buffer (in PSRAM), also when the graph is not shown
