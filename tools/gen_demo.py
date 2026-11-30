@@ -3240,6 +3240,12 @@ import html as _html  # noqa: E402
 import sys  # noqa: E402
 
 
+def _nr_sleutel(n):
+    """'4.12 · KOMPAS' -> (4, 12); pages without a number keep their place at the end"""
+    m = re.match(r"(\d+)\.(\d+)", n["titel"])
+    return (int(m.group(1)), int(m.group(2))) if m else (99, 0)
+
+
 def _knoop(pid, bezocht):
     kind, functies = _kinderen(pid)
     sub = []
@@ -3249,6 +3255,7 @@ def _knoop(pid, bezocht):
         elif doel not in bezocht:
             bezocht.add(doel)
             sub.append(_knoop(doel, bezocht))
+    sub.sort(key=_nr_sleutel)   # on the sheet in number order (4.1 … 4.15), not in button order
     return {"titel": TITEL.get(pid, pid), "status": UITLEG.get(pid, ("?", ""))[0],
             "knoppen": list(dict.fromkeys(functies)), "kind": sub}
 
@@ -3278,7 +3285,8 @@ def _pil(n, kleur):
     knoppen = f'<div class="knoppen">{_html.escape(" · ".join(kort))}</div>' if kort else ""
     kinderen = "".join(f"<li>{_pil(k, kleur)}</li>" for k in n["kind"])
     return (f'<div class="pil {n["status"].lower()}" style="--k:{kleur}">'
-            f'<span class="nr">{_html.escape(nr)}</span><span class="naam">{_html.escape(naam)}</span>'
+            + (f'<span class="nr">{_html.escape(nr)}</span>' if nr else "")
+            + f'<span class="naam">{_html.escape(naam)}</span>'
             f'<span class="st">{teken}</span></div>{knoppen}'
             + (f'<ul>{kinderen}</ul>' if kinderen else ""))
 
@@ -3320,6 +3328,32 @@ sensorpaneel = (f'<div class="sensoren"><div class="skop"><b>SENSOREN → SCHERM
                 f'<span>• aangesloten · ◐ ligt klaar · ○ onderweg · gevuld = nu · gestippeld = later</span></div>'
                 f'<div class="srijen">{"".join(_srijen)}</div></div>')
 
+# row 5 MODI: a guest program with its own firmware (firmware/gast), so its contents come from MODI.md, not from pages
+MODI_A4 = [("SPELLETJESBOX", "SONDE · KANAAL · REACTOR · SIGNAAL · DOBBELBAK · ORAKEL · ZWEEF · DUEL · "
+                             "WARMTEJACHT · TOONTREFFER"),
+           ("WACHTPOST", "KLOK · KUBUSTIMER · WEKKER · WEER 6/12/24 U · NACHTSTAND"),
+           ("WACHTER", "LASERSTRAAL · BEWEGING · WARMTE · LOGBOEK · PINCODE"),
+           ("LAB", "DRAAIMETER · SLINGER · KLAPMETER · WARMTEPORTRET")]
+_pe = f"#{PE:06X}"
+_modi = "".join(f'<li><div class="pil echt" style="--k:{_pe}"><span class="nr">M{i}</span>'
+                f'<span class="naam">{_html.escape(naam)}</span><span class="st">•</span></div>'
+                f'<div class="knoppen">{_html.escape(inh)}</div></li>' for i, (naam, inh) in enumerate(MODI_A4, 1))
+# side bar of the main menu: real pages (INSTELLINGEN, BEWAKING) from the screens, SLAAP and UITZETTEN are actions
+def _zijpil(kleur, titel, knoppen):
+    return f"<li>{_pil({'titel': titel, 'status': 'ECHT', 'kind': [], 'knoppen': knoppen}, kleur)}</li>"
+
+
+_zij = (_zijpil(f"#{PE:06X}", TITEL.get("p_inst", "INSTELLINGEN"),
+                ["HELDERHEID", "SLAAPTIJD", "VOLUME", "TIK", "› WIFI", "› SOFTWARE"])
+        + _zijpil(f"#{LI:06X}", "SLAAP", ["SCHERM UIT", "AAN/UIT-KNOP 2× = SLAAP, 1× = WAKKER"])
+        + _zijpil(f"#{RD:06X}", TITEL.get("p_alarm", "BEWAKING"), ["WAPENEN", "SENSOR", "GRENS", "TOON", "LICHT", "NAAR HA"])
+        + _zijpil(f"#{BL:06X}", "UITZETTEN", ["JA = ECHT UIT", "AAN: AAN/UIT-KNOP KORT"]))
+extrapaneel = (f'<div class="extra"><section class="modi" style="--k:{_pe}"><div class="kop"><b>5</b><span>MODI</span>'
+               f'<small>GASTPROGRAMMA MODI.BIN VAN DE MICRO-SD · ÉÉN TIK IN HET HOOFDMENU · TERUG NAAR M.A.R.S. '
+               f'(OF UIT/AAN) · ANDERE PROGRAMMA\'S: INSTELLINGEN › SOFTWARE</small></div>'
+               f'<ul class="vlak">{_modi}</ul></section>'
+               f'<section class="zij"><div class="zkop"><b>ZIJBALK</b><i></i></div><ul class="vlak">{_zij}</ul></section></div>')
+
 aantal = {st: sum(1 for p, (s2, _) in UITLEG.items() if s2 == st and p in TITEL) for st in ("ECHT", "DEMO", "MENU")}
 aantal_volgt = sum(1 for r in regels if "… volgt" in r)
 A4 = f"""<!doctype html>
@@ -3353,6 +3387,29 @@ A4 = f"""<!doctype html>
                flex: 1; min-height: 0; }}
   .kolom {{ grid-row: 1; }}
   .kolom:nth-of-type(4) {{ grid-column: 4; grid-row: 1 / 3; }}
+  /* column 4 has 15 screens: a bit tighter so it ends above the footer */
+  .kolom:nth-of-type(4) li {{ padding-top: .5mm; }}
+  .kolom:nth-of-type(4) .pil {{ min-height: 5.2mm; padding: .4mm 2.4mm; font-size: 9pt; }}
+  .kolom:nth-of-type(4) .knoppen {{ margin-top: .1mm; }}
+  .kolom:nth-of-type(4) li::before {{ top: 0; }}
+  .kolom:nth-of-type(4) li:last-child::before {{ height: 3.3mm; }}
+  .kolom:nth-of-type(4) li::after {{ top: 3.3mm; }}
+  /* row 5 MODI + side bar, between the columns 1-3 and the sensor panel */
+  .extra {{ grid-column: 1 / 4; grid-row: 2; align-self: start; display: flex; flex-direction: column; gap: 1.4mm;
+            margin-top: 2mm; }}
+  .extra .kop {{ padding: .8mm 3mm 1mm; border-radius: 3mm 3mm 1mm 1mm; }}
+  .extra .kop b {{ font-size: 13pt; }}
+  .extra .kop span {{ font-size: 11pt; margin-right: 3mm; }}
+  .extra .kop small {{ display: inline; }}
+  ul.vlak {{ display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 3mm; padding-left: 2mm; margin-top: .6mm; }}
+  ul.vlak li {{ padding: .4mm 0 0; }}
+  ul.vlak .pil {{ min-height: 5.2mm; padding: .4mm 2.4mm; font-size: 9pt; }}
+  ul.vlak .knoppen {{ line-height: 1.25; }}
+  ul.vlak li::before, ul.vlak li::after {{ display: none; }}
+  .zkop {{ display: flex; align-items: center; gap: 2mm; margin-bottom: .4mm; }}
+  .zkop b {{ background: #FF9900; color: #000; border-radius: 3mm 0 0 3mm; padding: .6mm 3mm; font-size: 11pt;
+             letter-spacing: .6pt; }}
+  .zkop i {{ flex: 1; height: 2.4mm; background: #FF9900; border-radius: 0 1.2mm 1.2mm 0; }}
   /* sensors -> screens panel */
   .sensoren {{ grid-column: 1 / 4; grid-row: 2; align-self: end; margin: 0 0 1mm; }}
   .skop {{ display: flex; align-items: center; gap: 2mm; margin-bottom: 1.6mm; }}
@@ -3408,12 +3465,13 @@ A4 = f"""<!doctype html>
     <div class="balk2"></div></div>
   <div class="hoofd"><span>HOOFDMENU</span></div>
   <div class="verdeel"></div>
-  <div class="kolommen">{"".join(kolommen)}{sensorpaneel}</div>
+  <div class="kolommen">{"".join(kolommen)}{extrapaneel}{sensorpaneel}</div>
   <div class="voet">
     <div class="leg"><span class="pil echt">• werkt echt</span><span class="pil demo">○ demo</span>
       <span class="pil menu" style="--k:#FF9900">▸ menu</span><span class="pil volgt">… volgt</span></div>
     <div><b>TERUG</b> (linksonder, rood) gaat altijd precies één stap terug · grijze tekst = knoppen op dat scherm ·
-      bestanden op de micro-SD in map MARS14: REG / GRAF / SPEC (CSV), M1–M6 (WAV), IR (BMP + CSV)</div>
+      micro-SD, map MARS14: REG / GRAF / SPEC (CSV) en IR (BMP + CSV) met datum en tijd in de naam, M1–M6 (WAV) ·
+      ophalen via http://&lt;apparaat&gt;/sd</div>
     <div class="stand">{len(TITEL) - 1} schermen: {aantal['ECHT']} echt · {aantal['DEMO']} demo · {aantal_volgt} volgen<br>
       automatisch uit tools/gen_demo.py · uitleg per scherm: menuboom.md</div>
   </div>
@@ -3501,7 +3559,17 @@ if "--pdf" in sys.argv:
     import os  # noqa: E402
     import subprocess  # noqa: E402
     import tempfile  # noqa: E402
-    chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+    import glob  # noqa: E402
+    # headless Chrome, or Edge (same engine) when Chrome is not installed; Edge can live in EdgeCore\<version>
+    kandidaten = [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                  r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                  os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+                  r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                  r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                  *sorted(glob.glob(r"C:\Program Files (x86)\Microsoft\EdgeCore\*\msedge.exe"), reverse=True)]
+    chrome = next((k for k in kandidaten if os.path.isfile(k)), None)
+    if chrome is None:
+        sys.exit("--pdf: geen Chrome of Edge gevonden")
     profiel = os.path.join(tempfile.gettempdir(), "mars-pdf")
     url = A4_HTML.as_uri()
     pdf = A4_HTML.with_suffix(".pdf")
