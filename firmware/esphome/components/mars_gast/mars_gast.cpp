@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <strings.h>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -158,7 +159,7 @@ struct BekendeGast {
   uint32_t kleur;
 };
 static const BekendeGast BEKEND[] = {
-    {"mars-modi", "M.A.R.S. MODI", "SPELLEN · WACHTPOST · WACHTER · LAB", 0xFF9900},
+    {"mars-modi", "M.A.R.S. 14", "SPELLEN · WACHTPOST · WACHTER · LAB", 0xFFCC99},
     {"mars-spel", "SPELLETJESBOX", "10 SPELLEN: KANTELEN, SCHUDDEN, BLAZEN", 0xCC99CC},
     {"mars-wacht", "WACHTPOST", "KLOK · WEKKER · KUBUSTIMER · WEER", 0xFFCC66},
     {"mars-wachter", "WACHTER", "LASERSTRAAL · BEWEGING · WARMTE · LOGBOEK", 0xCC6666},
@@ -305,6 +306,21 @@ bool MarsGast::klaar_voor_wissel_() {
     ESP_LOGI(TAG, "M.A.R.S. confirmed as valid before switching");
   }
   return true;
+}
+
+bool MarsGast::start_naam(const std::string &naam) {
+  Toestand t = this->toestand_.load();
+  if (t == SCHRIJVEN || t == HERSTART) return false;
+  this->scan();
+  for (size_t i = 0; i < this->apps_.size(); i++) {
+    if (strcasecmp(this->apps_[i].naam.c_str(), naam.c_str()) == 0) {
+      this->kies((int) i);
+      this->start();
+      return true;
+    }
+  }
+  this->zet_melding_(naam + " STAAT NIET IN /APPS OP DE MICRO-SD");
+  return false;
 }
 
 void MarsGast::start() {

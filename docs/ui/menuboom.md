@@ -14,8 +14,7 @@ Legenda: **•** werkt echt (eigen sensor of functie) · **○** demo (voorbeeld
 HOOFDMENU
 ├─ INSTELLINGEN  •
 │  ├─ WIFI  •
-│  └─ MODI  •
-├─ → MODI
+│  └─ SOFTWARE  •
 ├─ BEWAKING  •
 ├─ 1 · HUISSYSTEMEN  •
 │  ├─ 1.3 · TECHNIEK  •
@@ -36,39 +35,40 @@ HOOFDMENU
 │  ├─ 3.3 · ANALYSER  •
 │  │  └─ → 3.2 · TOONGENERATOR
 │  └─ 3.4 · STREAMING  •
-└─ 4 · MEETINSTRUMENTEN  ▸
-   ├─ 4.12 · KOMPAS  •
-   ├─ 4.1 · WATERPAS  •
-   ├─ 4.2 · HOEKMETER  •
-   ├─ 4.3 · LASERAFSTAND  •
-   ├─ 4.4 · WARMTEBEELD  •
-   ├─ 4.5 · CONDENSATIE  •
-   │  └─ → 4.4 · WARMTEBEELD
-   ├─ 4.6 · GELUIDSMETER  •
-   ├─ 4.7 · STEMAPPARAAT  •
-   ├─ 4.8 · TRILLING  •
-   ├─ 4.9 · HOOGTE  •
-   ├─ 4.10 · STOPWATCH  •
-   ├─ 4.11 · LINIAAL  •
-   ├─ 4.13 · LICHT & SPECTRUM  •
-   ├─ 4.14 · CO2-METER  •
-   └─ 4.15 · WIFI-ANALYSE  •
+├─ 4 · MEETINSTRUMENTEN  ▸
+│  ├─ 4.12 · KOMPAS  •
+│  ├─ 4.1 · WATERPAS  •
+│  ├─ 4.2 · HOEKMETER  •
+│  ├─ 4.3 · LASERAFSTAND  •
+│  ├─ 4.4 · WARMTEBEELD  •
+│  ├─ 4.5 · CONDENSATIE  •
+│  │  └─ → 4.4 · WARMTEBEELD
+│  ├─ 4.6 · GELUIDSMETER  •
+│  ├─ 4.7 · STEMAPPARAAT  •
+│  ├─ 4.8 · TRILLING  •
+│  ├─ 4.9 · HOOGTE  •
+│  ├─ 4.10 · STOPWATCH  •
+│  ├─ 4.11 · LINIAAL  •
+│  ├─ 4.13 · LICHT & SPECTRUM  •
+│  ├─ 4.14 · CO2-METER  •
+│  └─ 4.15 · WIFI-ANALYSE  •
+└─ → SOFTWARE
 ```
 
 ## De schermen
 
 ### HOOFDMENU  ▸ menu
 
-Startscherm. Vier hoofdgroepen; de balk bovenaan toont een lopende registratie, rechtsboven de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s ingedrukt houden) en het aantal werkende zintuigen.
+Startscherm. Vier hoofdgroepen plus rij 5 M.A.R.S. 14: één tik start het programma MODI (spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s ingedrukt houden) en het aantal werkende zintuigen.
 
-- Gaat naar: INSTELLINGEN, MODI, BEWAKING, 1 · HUISSYSTEMEN, 2.1 · PARAMETERS, 3 · MEDIA, 4 · MEETINSTRUMENTEN
+- Gaat naar: INSTELLINGEN, BEWAKING, 1 · HUISSYSTEMEN, 2.1 · PARAMETERS, 3 · MEDIA, 4 · MEETINSTRUMENTEN, SOFTWARE
 - Knoppen: SLAAP, UIT-ZETTEN, JA, UIT, ANNULEER
 
 ### INSTELLINGEN  • echt
 
 Instellingen, bewaard na herstart: HELDERHEID (10–100 %), SLAAPTIJD (scherm uit na 1–30 min zonder aanraken, of NOOIT), VOLUME (1–4) en TIKGELUID (aan/uit). Onderaan wifi-adres, signaal en hoe lang M.A.R.S. aan staat. Zijbalk: WIFI en SOFTWARE (gastmodus).
 
-- Gaat naar: WIFI, MODI
+- Gaat naar: WIFI, SOFTWARE
 - Knoppen: -, +
 
 ### WIFI  • echt
@@ -77,11 +77,11 @@ Wifi: bovenaan het netwerk waarop M.A.R.S. nu zit. ZOEKEN toont de 6 sterkste ne
 
 - Knoppen: ZOEKEN, INTERNETTEST, THUIS
 
-### MODI  • echt
+### SOFTWARE  • echt
 
-Modi (gastmodus; via HOOFDMENU > MODI of INSTELLINGEN > MODI): start een ander programma van de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart, vooral M.A.R.S. MODI (MODI.BIN: SPELLETJESBOX, WACHTPOST, WACHTER en LAB in een programma, onderling direct wisselen); onbekende programma's krijgen hun bestandsnaam, of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het gastvak. Tik een tegel aan en dan START: staat hij nog niet in het gastvak, dan schrijft M.A.R.S. hem eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een naam van hoogstens 8 tekens. Bovenaan staat uit welk vak M.A.R.S. draait en wat er in het gastvak staat.
+Software (gastmodus; via INSTELLINGEN > SOFTWARE): start een ander programma van de micro-SD en kom daarna terug. Het gewone programma, M.A.R.S. 14 MODI (MODI.BIN: SPELLEN, WACHTPOST, WACHTER en LAB, onderling direct wisselen), start je met rij 5 in het HOOFDMENU; dit scherm toont dan de voortgang. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart; onbekende programma's krijgen hun bestandsnaam, of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het gastvak. Eén tik op een tegel start hem: staat hij nog niet in het gastvak, dan schrijft M.A.R.S. hem eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start M.A.R.S. weer, met alle instellingen, in het hoofdmenu. Programma's zet je op de kaart via http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een naam van hoogstens 8 tekens.
 
-- Knoppen: VER-NIEUWEN, START
+- Knoppen: VER-NIEUWEN
 
 ### BEWAKING  • echt
 

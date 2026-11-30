@@ -47,6 +47,7 @@ class MarsGast : public Component {
   int selectie() const { return this->sel_; }
   void kies(int i);                               // select a row
   void start();                                   // start the selected app (flash first if needed)
+  bool start_naam(const std::string &naam);       // scan, select by file name (e.g. MODI.BIN) and start it
   Toestand toestand() const { return this->toestand_.load(); }
   int voortgang() const { return this->voortgang_.load(); }   // 0..100 while writing
   std::string melding() const;                    // status line for the screen

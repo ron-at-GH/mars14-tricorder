@@ -199,13 +199,15 @@ def frame(pid, titel, kleur, kleur2, zij):
 def rij(x, y, w, h, kleur, nummer, titel, sub, naar, stip=False):
     """Menu row: number pill + wide button with title and subtitle (like the mockups)."""
     nw = 46 if len(nummer) <= 1 else 56
+    actie = naar if isinstance(naar, list) else None   # a list of actions instead of a page
+    naar = None if actie else naar
     items = [knop(x, y, nw, h, kleur, [label(nummer, 0, 0, "f30", ZW, "CENTER")], naar=naar,
-                  r=min(18, h // 2))]
+                  r=min(18, h // 2), actie=actie)]
     kind = [label(titel, -12, 4, "f24", ZW, "TOP_RIGHT"), label(sub, -12, -4, "f12", ZW, "BOTTOM_RIGHT")]
     if stip:   # notification dot; a string = its id (hidden until Home Assistant reports something)
         extra = {"id": stip, "hidden": True} if isinstance(stip, str) else {}
         kind.append(blok(-8, 8, 12, 12, RD, 6, align="TOP_RIGHT", border_width=2, border_color=hexc(ZW), **extra))
-    items.append(knop(x + nw + 6, y, w - nw - 6, h, kleur, kind, naar=naar, r=min(18, h // 2)))
+    items.append(knop(x + nw + 6, y, w - nw - 6, h, kleur, kind, naar=naar, r=min(18, h // 2), actie=actie))
     return items
 
 
@@ -234,13 +236,18 @@ SCHERM_AAN = ("auto c = id(backlight).turn_on();\nc.set_brightness(id(helder) / 
 SLAAP = [{"lambda": Lambda("auto c = id(backlight).turn_off();\nc.perform();")},
          {"lvgl.page.show": {"id": "p_slaap", "animation": "NONE"}}]
 UIT_VENSTER = "lv_obj_t *o = (lv_obj_t *) id(hm_uit);\n"
-# MODI (guest programs, "gastmodus") is reachable from the main menu and from INSTELLINGEN; so_van remembers which one, so
-# TERUG on that page goes back exactly one step
+# Guest mode: main menu row 5 starts M.A.R.S. 14 MODI (MODI.BIN: games, clock, guard, lab) in one tap; other programs
+# via INSTELLINGEN > SOFTWARE. so_van remembers where the SOFTWARE page was opened from (TERUG = exactly one step).
 NAAR_GASTEN = lambda van: [{"lambda": Lambda(f"id(so_van) = {van};")},
                            {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]
+GAST_STOP = ("auto *a = id(mars);                    // close files and stop sound before the restart\n"
+             "if (a->logging()) a->log_stop();\n"
+             "if (a->recording()) a->rec_stop();\n"
+             "a->radio_stop();\na->tone_stop();\n")
+START_MODI = [{"lambda": Lambda(GAST_STOP + "id(so_van) = 1;\nid(gast)->start_naam(\"MODI.BIN\");")},
+              {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]   # shows the progress while writing
 w = frame("hoofd", "HOOFDMENU", OR, PE,
-          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("MODI", GROEN, 1.0, NAAR_GASTEN(1)),
-           ("BEWAKING", RD, 1.2, "p_alarm"),
+          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("BEWAKING", RD, 1.2, "p_alarm"),
            ("UIT-\nZETTEN", BL, 1.0, [{"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);")}]),
            (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 1.2, None)])
 # battery symbol + percentage (accu_lambda): outline, pole, fill bar
@@ -253,9 +260,10 @@ w += [pil(X0, 42, 236, 18, GRIJS, "REGISTRATIE UIT", font="f12", tkleur=ZW, id="
 rijen = [(OR, "1", "HUISSYSTEMEN", "HOME ASSISTANT · BEDIENEN EN UITLEZEN", "p_huis", "hm_stip"),
          (BL, "2", "SENSORSCAN", "METEN · GRAFIEK · REGISTREREN", "p_param", False),
          (LI, "3", "MEDIA", "RECORDER · TOON · ANALYSER · STREAMING", "p_media", False),
-         (GROEN, "4", "MEETINSTRUMENTEN", "WATERPAS · LASER · IR · STEMAPPARAAT", "p_meet", False)]
+         (GROEN, "4", "MEETINSTRUMENTEN", "WATERPAS · LASER · IR · STEMAPPARAAT", "p_meet", False),
+         (PE, "5", "M.A.R.S. 14", "SPELLEN · WACHTPOST · WACHTER · LAB", START_MODI, False)]
 for i, (k, n, t, s, naar, stip) in enumerate(rijen):
-    w += rij(X0, 66 + i * 63, XW, 57, k, n, t, s, naar, stip)
+    w += rij(X0, 66 + i * 51, XW, 47, k, n, t, s, naar, stip)
 # UITZETTEN: confirmation window over the content; JA lets the AXP2101 switch the power off (register 0x10 bit 0)
 UIT_NU = [{"lambda": Lambda(
               "auto *a = id(mars);\n"
@@ -303,7 +311,7 @@ inst_rij = [
     ("TIKGELUID", "id(piep_aan) = !id(piep_aan);\n"),
 ]
 w = frame("inst", "INSTELLINGEN", PE, OR,
-          [("WIFI", BL, 1, "p_wifi"), ("MODI", LI, 1, NAAR_GASTEN(0)), ("", BL, 1, None), terug("p_hoofd")])
+          [("WIFI", BL, 1, "p_wifi"), ("SOFT-\nWARE", LI, 1, NAAR_GASTEN(0)), ("", BL, 1, None), terug("p_hoofd")])
 for i, (cap, code) in enumerate(inst_rij):
     cy = 46 + i * 48
     min_code = code.replace("{op}", "-").replace("{{op}}", "-")
@@ -348,26 +356,14 @@ page("p_wifi", w)
 # is not already there) and restarts into it. The guest program's TERUG selects M.A.R.S. again (no flashing);
 # any reset in the guest also lands back here (bootloader rollback).
 SO_N = 6
-SO_INFO = "lv_label_set_text(id(so_info), id(gast)->info().c_str());\n"
-so_scan = [{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}]
-so_start = [{"lambda": Lambda(
-    "auto *g = id(gast);\n"
-    "int i = g->selectie();\n"
-    "if (i >= 0 && i < (int) g->apps().size() && g->apps()[i].geldig) {\n"
-    "  auto *a = id(mars);                    // close files and stop sound before the restart\n"
-    "  if (a->logging()) a->log_stop();\n"
-    "  if (a->recording()) a->rec_stop();\n"
-    "  a->radio_stop();\n  a->tone_stop();\n"
-    "}\n"
-    "g->start();")}]
+so_scan = [{"lambda": Lambda("id(gast)->scan();")}]
 so_terug = [{"if": {"condition": {"lambda": Lambda("return id(so_van) == 1;")},
                      "then": [{"lvgl.page.show": {"id": "p_hoofd", "animation": "NONE"}}],
                      "else": [{"lvgl.page.show": {"id": "p_inst", "animation": "NONE"}}]}}]
-w = frame("soft", "MODI", LI, BL,
-          [("VER-\nNIEUWEN", PE, 1, so_scan), ("START", GROEN, 1.4, so_start), ("", LI, 0.6, None),
+w = frame("soft", "SOFTWARE", LI, BL,
+          [("VER-\nNIEUWEN", PE, 1, so_scan), ("", GROEN, 1.4, None), ("", LI, 0.6, None),
            ("TERUG", RD, 1.2, so_terug)])
-w += [blok(X0, 42, XW, 30, PANEEL, 8, widgets=[label("", 10, 0, "f15", 0xFFFFFF, "LEFT_MID", id="so_info")])]
-# tiles 2 x 3: title, explanation, GAST n / IN GASTVAK (colours + texts from mars_gast: known guests or NAME.TXT)
+# tiles 2 x 3: title, explanation, KLAAR (colours + texts from mars_gast: known programs or NAME.TXT); one tap = start
 SO_TW, SO_TH = (XW - 8) // 2, 56
 for i in range(SO_N):
     w.append(knop(X0 + (i % 2) * (SO_TW + 8), 78 + (i // 2) * (SO_TH + 6), SO_TW, SO_TH, PANEEL,
@@ -375,14 +371,17 @@ for i in range(SO_N):
                    label("", -10, 8, "f12", ZW, "TOP_RIGHT", id=f"so_r{i}"),
                    label("", 12, -6, "f12", ZW, "BOTTOM_LEFT", id=f"so_u{i}", width=SO_TW - 22, height=16, long_mode="DOT")],
                   r=16, id=f"so_k{i}", hidden=True, border_color="0xFFFFFF", border_width=0,
-                  actie=[{"lambda": Lambda(f"id(gast)->kies({i});")}]))
+                  actie=[{"lambda": Lambda(
+                      f"auto *g = id(gast);\nif ({i} >= (int) g->apps().size() || !g->apps()[{i}].geldig) {{ g->kies({i}); return; }}\n"
+                      + GAST_STOP + f"g->kies({i});\ng->start();")}]))
 w += [{"bar": {"id": "so_bar", "x": X0, "y": 262, "width": XW, "height": 12, "min_value": 0, "max_value": 100,
                "value": 0, "bg_color": hexc(PANEEL), "bg_opa": "COVER", "radius": 4, "animated": False,
                "hidden": True, "indicator": {"bg_color": hexc(GROEN), "radius": 4}}},
       label("", X0, 280, "f15", OR, id="so_st", width=XW, long_mode="DOT"),
-      label("TIK EEN TEGEL AAN EN DAN START · BESTANDEN IN /APPS OP DE MICRO-SD",
+      label("TIK EEN TEGEL AAN OM TE STARTEN · BESTANDEN IN /APPS OP DE MICRO-SD",
             X0, 302, "f12", PE)]
-page("p_soft", w, on_load=[{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}])
+# no rescan while a program is being written (started from the main menu): scan() itself refuses then
+page("p_soft", w, on_load=[{"lambda": Lambda("id(gast)->scan();")}])
 
 # ================================================================ 1 HUISSYSTEMEN (real, via Home Assistant)
 # The entity ids live in tools/ha_entiteiten.py (private, your own house) or, when that file is missing, in the
@@ -2349,7 +2348,7 @@ bool actief = id(al_alarm) || test;
   int st = id(al_alarm) ? ((millis() / 400) % 2 ? 3 : 2) : id(al_aan) ? 1 : 0;
   if (st != vorig) {
     vorig = st;
-    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_3);   // side column: INSTELLINGEN, SLAAP, MODI, BEWAKING, ...
+    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_2);   // side column: INSTELLINGEN, SLAAP, BEWAKING, ...
     lv_label_set_text(l, st >= 2 ? "BEWAKING\\nALARM!" : st == 1 ? "BEWAKING\\nAAN" : "BEWAKING\\nUIT");
     static const uint32_t kl[4] = {0xCC6666, 0x66CC66, 0xFF4444, 0x661111};
     lv_obj_set_style_bg_color(lv_obj_get_parent(l), lv_color_hex(kl[st]), 0);
@@ -2412,10 +2411,8 @@ config = {
                                                        {"script.execute": "par_toon"},
                                                        {"lambda": Lambda(SCHERM_AAN + DUUR_TOON
                                                                          + "if (id(zuinig)) " + ZUINIG_C)},
-                                                       # back from a guest program (SOFTWARE): land on that page
-                                                       {"lambda": Lambda(
-                                                           "if (id(gast)->terug_gekomen()) id(lv)->show_page("
-                                                           f"{[p['id'] for p in PAGES].index('p_soft')}, LV_SCR_LOAD_ANIM_NONE, 0);")}]}]},
+                                                       # back from a guest program: simply the main menu (as at boot)
+                                                       ]}]},
     "esp32": {"variant": "esp32s3", "board": "esp32-s3-devkitc-1", "flash_size": "16MB",
               # building all LVGL screens takes > 3.5 s in setup() (one time); the default 5 s task watchdog
               # tripped once the setup grew past it -> 15 s
@@ -2822,7 +2819,8 @@ print(f"geschreven: {OUT} ({len(PAGES)} schermen)")
 # Only the short explanation per screen is written by hand (UITLEG). Status: ECHT = really measures / works,
 # DEMO = sample values, MENU = only leads to other screens.
 UITLEG = {
-    "p_hoofd": ("MENU", "Startscherm. Vier hoofdgroepen; de balk bovenaan toont een lopende registratie, rechtsboven "
+    "p_hoofd": ("MENU", "Startscherm. Vier hoofdgroepen plus rij 5 M.A.R.S. 14: één tik start het programma MODI "
+                        "(spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven "
                         "de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; "
                         "meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
@@ -2831,17 +2829,17 @@ UITLEG = {
                        "signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
-    "p_soft": ("ECHT", "Modi (gastmodus; via HOOFDMENU > MODI of INSTELLINGEN > MODI): start een ander programma van "
-                       "de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart, "
-                       "vooral M.A.R.S. MODI (MODI.BIN: SPELLETJESBOX, WACHTPOST, WACHTER en LAB in een programma, "
-                       "onderling direct wisselen); onbekende programma's krijgen hun bestandsnaam, "
-                       "of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het "
-                       "gastvak. Tik een tegel aan en dan START: staat hij nog niet in het gastvak, dan schrijft M.A.R.S. hem "
+    "p_soft": ("ECHT", "Software (gastmodus; via INSTELLINGEN > SOFTWARE): start een ander programma van de micro-SD en "
+                       "kom daarna terug. Het gewone programma, M.A.R.S. 14 MODI (MODI.BIN: SPELLEN, WACHTPOST, WACHTER en "
+                       "LAB, onderling direct wisselen), start je met rij 5 in het HOOFDMENU; dit scherm toont dan de "
+                       "voortgang. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart; onbekende programma's "
+                       "krijgen hun bestandsnaam, of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het "
+                       "gastvak. Eén tik op een tegel start hem: staat hij nog niet in het gastvak, dan schrijft M.A.R.S. hem "
                        "eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in "
                        "het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start "
-                       "M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via "
+                       "M.A.R.S. weer, met alle instellingen, in het hoofdmenu. Programma's zet je op de kaart via "
                        "http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een "
-                       "naam van hoogstens 8 tekens. Bovenaan staat uit welk vak M.A.R.S. draait en wat er in het gastvak staat."),
+                       "naam van hoogstens 8 tekens."),
     "p_inst": ("ECHT", "Instellingen, bewaard na herstart: HELDERHEID (10–100 %), SLAAPTIJD (scherm uit na 1–30 min "
                        "zonder aanraken, of NOOIT), VOLUME (1–4) en TIKGELUID (aan/uit). Onderaan wifi-adres, signaal "
                        "en hoe lang M.A.R.S. aan staat. Zijbalk: WIFI en SOFTWARE (gastmodus)."),
@@ -3212,6 +3210,8 @@ def _pil(n, kleur):
 _bez = {"p_hoofd"}
 kolommen = []
 for k, n, t, s, naar, _stip in rijen:
+    if isinstance(naar, list):   # row 5 starts the guest program MODI.BIN: no pages of M.A.R.S. itself
+        continue
     kleur = f"#{k:06X}"
     _bez.add(naar)
     knoop = _knoop(naar, _bez)

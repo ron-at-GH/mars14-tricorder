@@ -4,7 +4,7 @@ M.A.R.S. kan een ander programma van de micro-SD starten (gastmodus) en daarna w
 zitten samen in **één** programma: **M.A.R.S. MODI** (`MODI.BIN`). Daardoor wissel je direct tussen de vier
 modi, zonder wachttijd. De wekker en de timer van WACHTPOST blijven doorlopen terwijl je speelt.
 
-- In M.A.R.S.: **HOOFDMENU › MODI** (of INSTELLINGEN › MODI), tegel **M.A.R.S. MODI**, dan **START**. De
+- In M.A.R.S.: **HOOFDMENU › rij 5 · M.A.R.S. 14**: één tik start MODI direct (andere programma's: INSTELLINGEN › SOFTWARE, tegel aantikken). De
   eerste keer, en na een nieuwe versie, schrijft M.A.R.S. het programma eerst weg (10–20 s).
 - In MODI: de startpagina toont **MODUS 1 SPELLETJESBOX · MODUS 2 WACHTPOST · MODUS 3 WACHTER · MODUS 4 LAB**.
   Linksboven op elk scherm staat de **MODI**-hoek: tik erop en je bent terug bij de keuze. (Een ingeschakelde
@@ -21,7 +21,7 @@ Een eigen programma krijgt in M.A.R.S. een tegel met de bestandsnaam. Wil je een
 Instellingen staan per modus in een **eigen** NVS-namespace (`mars_spel`, `mars_wacht`, `mars_wachter`,
 `mars_lab`, gedeeld geluid `mars_modi`), dus nooit in die van M.A.R.S.
 
-De losse `SPEL.BIN`, `WACHT.BIN`, `WACHTER.BIN` en `LAB.BIN` (eerste versie, 30-11) zijn niet meer nodig.
+De losse `SPEL.BIN`, `WACHT.BIN`, `WACHTER.BIN`, `LAB.BIN` en `PROGB.BIN` zijn op 30-11 van de kaart gewist.
 
 ## MODUS 1 · SPELLETJESBOX
 
