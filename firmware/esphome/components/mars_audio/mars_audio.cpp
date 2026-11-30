@@ -351,7 +351,22 @@ void MarsAudio::play_stop() {
 void MarsAudio::play_loop_() {
   switch (this->play_state_) {
     case PLAY_WAIT_MIC:
+      // ESPHome's microphone ignores stop() while its state is still STOPPED, also right after start() (the start
+      // only takes effect in the microphone's own loop). Clicks in quick succession (WIFI geiger close to the
+      // router) hit exactly that: drain -> start() -> next click -> stop() ignored -> the microphone starts anyway
+      // and this state waited for it forever: no sound at all any more. So: ask again while it is not stopped.
+      if (this->mic_ != nullptr && !this->mic_->is_stopped()) {
+        uint32_t nu = millis();
+        if (this->wacht_mic_t_ == 0) {
+          this->wacht_mic_t_ = nu;
+        } else if (nu - this->wacht_mic_t_ > 200) {
+          ESP_LOGW(TAG, "microphone did not stop: asking again");
+          this->mic_->stop();
+          this->wacht_mic_t_ = nu;
+        }
+      }
       if (this->mic_ == nullptr || this->mic_->is_stopped()) {
+        this->wacht_mic_t_ = 0;
         this->spk_->set_audio_stream_info(audio::AudioStreamInfo(16, 2, this->sample_rate_));   // stereo, like the factory firmware
         if (this->pa_ != nullptr) this->pa_->digital_write(true);   // NS4150B on (PA_CTRL)
         this->spk_->set_volume(this->vol_);

@@ -119,6 +119,7 @@ class MarsAudio : public Component {
   // playback
   enum PlayState : uint8_t { PLAY_IDLE, PLAY_WAIT_MIC, PLAY_RUN, PLAY_DRAIN };
   PlayState play_state_{PLAY_IDLE};
+  uint32_t wacht_mic_t_{0};      // millis() when PLAY_WAIT_MIC last (re)asked the microphone to stop, 0 = not waiting
   FILE *play_file_{nullptr};
   uint8_t *play_buf_{nullptr};
   int16_t *play_mono_{nullptr};
