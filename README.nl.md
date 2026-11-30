@@ -9,6 +9,8 @@
 ![M.A.R.S. 14 in zijn koffer](docs/images/foto/koffer.jpg)
 
 > **Status: v1.0 – gebouwd en werkend (november 2026).** Alle 14 zintuigen werken, de geprinte behuizing (v1.1) is in elkaar gezet en de firmware bevat alle schermen hieronder. Zie ook [bekende beperkingen](#bekende-beperkingen).
+>
+> **Nieuw sinds v1.0:** **MODI**, een tweede programma op de micro-SD met tien spellen, een nachtkastklok, een bewaker en een lab ([gastmodus](#gastmodus-en-modi)) · de telefoon-hotspot als tweede wifi-netwerk · opgeslagen bestanden met datum en tijd in de naam · de AAN/UIT-knop als slaapknop.
 
 | | |
 |---|---|
@@ -17,15 +19,18 @@
 
 ## Wat het kan
 
+![Menuboom](docs/images/menuboom.png)
+
 | Menu | Schermen |
 |---|---|
 | **1 · HUISSYSTEMEN** | 1.1 lampen schakelen, alarm inschakelen, tv aan/uit · 1.2 temperaturen, vermogens, verwarming · 1.3 updates, back-ups, servers · 1.4 afstandsbediening voor tv en tv-ontvanger |
 | **2 · SENSORSCAN** | 2.1 grootheden kiezen · 2.3 langdurig registreren naar CSV op de micro-SD · 2.4 grafiek · 2.5 actuele waarden |
 | **3 · MEDIA** | 3.1 recorder (WAV) · 3.2 toongenerator · 3.3 spectrumanalyser met gehoormaskers · 3.4 internetradio |
 | **4 · MEETINSTRUMENTEN** | 4.1 waterpas · 4.2 hoekmeter · 4.3 laserafstand (oppervlak, inhoud, Pythagoras; vanaf voor- of achterkant) · 4.4 warmtebeeld · 4.5 condensatie · 4.6 geluidsmeter · 4.7 stemapparaat · 4.8 trilling · 4.9 hoogte · 4.10 stopwatch · 4.11 liniaal · 4.12 kompas met kantelcompensatie · 4.13 licht & spectrum · 4.14 CO₂-meter · 4.15 wifi-analyser |
-| **Zijknoppen** | instellingen (helderheid, slaaptijd, volume, wifi ook open netwerken), slaap, **BEWAKING** (bewaak een grootheid: sirene, LEDje en een melding naar Home Assistant bij een grens), uitzetten, accu met laadstatus |
+| **5 · MODI** (gastprogramma) | één tik start `MODI.BIN` van de micro-SD: **SPELLETJESBOX** (10 spellen met kantelen, schudden, aanraken, blazen, zingen en warmte) · **WACHTPOST** (nachtkastklok, kubustimer, wekker, weertrend) · **WACHTER** (laserstraal als alarm of teller, beweging en warmte, met pincode) · **LAB** (draaimeter, slinger, klapmeter, warmteportret) · met één knop terug naar M.A.R.S. |
+| **Zijknoppen** | instellingen (helderheid, slaaptijd, volume, tikgeluid; **WIFI**: thuisnetwerk, telefoon-hotspot en open netwerken; **SOFTWARE**: andere programma's van de micro-SD), slaap (ook: 2× op de AAN/UIT-knop), **BEWAKING** (bewaak een grootheid: sirene, LEDje en een melding naar Home Assistant bij een grens), uitzetten, accu met laadstatus |
 
-Alle meetwaarden staan ook in Home Assistant, en opnames, registraties en warmtebeelden haal je via wifi op op `http://<apparaat>/sd`.
+Alle meetwaarden staan ook in Home Assistant. Opnames, registraties, grafieken, spectra en warmtebeelden komen op de micro-SD met datum en tijd in de naam (bijv. `IR_2026-11-30_15-12-05.BMP`) en haal je via wifi op op `http://<apparaat>/sd` (nieuwste bovenaan).
 
 Handleiding met elke knop: [`docs/ui/menuboom.md`](docs/ui/menuboom.md) · [menuboom (PDF)](docs/ui/menuboom.pdf).
 
@@ -46,7 +51,13 @@ Handleiding met elke knop: [`docs/ui/menuboom.md`](docs/ui/menuboom.md) · [menu
 - **Onderdelen, I²C-adressen en firmware-stappen:** zie de [Engelse README](README.md#hardware).
 - **Bedrading:** [`docs/hardware/bedrading.md`](docs/hardware/bedrading.md).
 - **Behuizing (148 × 70 × 28 mm):** [`hardware/stl/`](hardware/stl/) met printinstellingen en montage in [`PRINTEN.md`](hardware/stl/PRINTEN.md); bron [`enclosure.scad`](hardware/enclosure/enclosure.scad).
-- **Firmware:** pas [`tools/gen_demo.py`](tools/gen_demo.py) aan (niet de YAML), kopieer `tools/ha_entiteiten_voorbeeld.py` naar `tools/ha_entiteiten.py` met je eigen Home Assistant-entiteiten en `secrets.yaml.example` naar `secrets.yaml`, draai de generator en daarna `esphome run`.
+- **Firmware:** pas [`tools/gen_demo.py`](tools/gen_demo.py) aan (niet de YAML), kopieer `tools/ha_entiteiten_voorbeeld.py` naar `tools/ha_entiteiten.py` met je eigen Home Assistant-entiteiten en `secrets.yaml.example` naar `secrets.yaml` (wifi, telefoon-hotspot, sleutels), draai de generator en daarna `esphome run`.
+
+## Gastmodus en MODI
+
+Het flashgeheugen van 16 MB heeft twee programmavakken. M.A.R.S. draait uit het ene; **INSTELLINGEN › SOFTWARE** (of voor MODI rij 5 in het hoofdmenu) schrijft een `.BIN` uit `/APPS` op de micro-SD in het andere vak en herstart daarin. *TERUG NAAR M.A.R.S.*, een reset of uit- en aanzetten brengt M.A.R.S. terug, met alle instellingen. Techniek: [`firmware/esphome/README.md`](firmware/esphome/README.md#guest-mode-software) (Engels).
+
+**MODI** (`MODI.BIN`) bundelt vier modi in één gastprogramma, dus wisselen gaat direct. Bronnen, bouwen en handleiding: [`firmware/gast/`](firmware/gast/) · [`MODI.md`](firmware/gast/MODI.md). Zet de `.ota.bin` op de kaart via `http://<apparaat>/sd` › UPLOADEN.
 
 ## Bouwfoto's
 
@@ -64,7 +75,8 @@ Handleiding met elke knop: [`docs/ui/menuboom.md`](docs/ui/menuboom.md) · [menu
 - Lux en kleurtemperatuur zijn nog niet geijkt (de diffuser komt nog).
 - De temperatuurcorrectie voor de eigen warmte (≈ 3,3 °C) is een vaste schatting.
 - In de behuizing is het horizontale magneetveld zwak: het kompas kan bij metaal wat onrustig zijn.
-- Internetradio via een open (telefoon)hotspot werkt nog niet betrouwbaar.
+- De telefoon-hotspot als tweede netwerk is gebouwd, maar nog niet onderweg getest (internetradio via een hotspot was eerder onbetrouwbaar).
+- In de webdemo toont MODI een overzicht van de vier modi; de spellen zelf draaien alleen op het toestel.
 - De accuduur is een schatting (≈ 8 uur); een echte meting volgt.
 - Nog geen spraakassistent.
 

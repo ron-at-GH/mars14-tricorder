@@ -9,6 +9,8 @@
 ![M.A.R.S. 14 in its carry case](docs/images/foto/koffer.jpg)
 
 > **Status: v1.0 – built and working (November 2026).** All 14 senses are live, the printed enclosure (v1.1) is assembled and the firmware covers every screen below. The user interface is in **Dutch**. See [known limitations](#known-limitations).
+>
+> **New since v1.0:** **MODI**, a second program on the micro-SD with ten games, a bedside clock, a guard mode and a lab ([guest mode](#guest-mode-and-modi)) · the phone hotspot as a second Wi-Fi network · saved files with date and time in their name · the power button as a sleep button.
 
 | | |
 |---|---|
@@ -17,7 +19,9 @@
 
 ## What it does
 
-Four menus plus a few side buttons, all drawn in LVGL in LCARS style (elbows, bars and pills):
+Four menus, a fifth row that starts the MODI program, and a few side buttons, all drawn in LVGL in LCARS style (elbows, bars and pills):
+
+![Menu tree](docs/images/menuboom.png)
 
 | Menu | Screens |
 |---|---|
@@ -25,9 +29,10 @@ Four menus plus a few side buttons, all drawn in LVGL in LCARS style (elbows, ba
 | **2 · SENSORSCAN** | 2.1 choose quantities · 2.3 long-term logging to CSV on the micro-SD · 2.4 graph · 2.5 live values |
 | **3 · MEDIA** | 3.1 voice recorder (WAV) · 3.2 tone generator · 3.3 audio spectrum analyser with hearing masks · 3.4 internet radio |
 | **4 · MEETINSTRUMENTEN** (instruments) | 4.1 spirit level · 4.2 angle gauge · 4.3 laser distance (area, volume, Pythagoras; measure from the front or the back) · 4.4 thermal camera · 4.5 condensation risk · 4.6 sound level · 4.7 tuner · 4.8 vibration · 4.9 altitude · 4.10 stopwatch · 4.11 ruler · 4.12 tilt-compensated compass · 4.13 light & spectrum · 4.14 CO₂ meter · 4.15 Wi-Fi analyser |
-| **Side buttons** | settings (brightness, sleep time, volume, Wi-Fi incl. open networks), sleep, **BEWAKING** (watch any quantity: siren tone, LED and a Home Assistant event when a limit is crossed), power off (via the AXP2101), battery level with charging state |
+| **5 · MODI** (guest program) | one tap starts `MODI.BIN` from the micro-SD: **SPELLETJESBOX** (10 games using tilt, shaking, touch, breath, voice and heat) · **WACHTPOST** (bedside clock, cube timer, alarm clock, weather trend) · **WACHTER** (laser tripwire or people counter, motion and heat alarm with PIN) · **LAB** (rotation meter, pendulum, clap meter, thermal art) · back to M.A.R.S. with one button |
+| **Side buttons** | settings (brightness, sleep time, volume, key click; **Wi-Fi**: home network, phone hotspot and open networks; **SOFTWARE**: other programs from the micro-SD), sleep (also: press the power button twice), **BEWAKING** (watch any quantity: siren tone, LED and a Home Assistant event when a limit is crossed), power off (via the AXP2101), battery level with charging state |
 
-Every sensor value also appears in Home Assistant (ESPHome native API), and recordings, logs and thermal images can be downloaded over Wi-Fi from `http://<device>/sd`.
+Every sensor value also appears in Home Assistant (ESPHome native API). Recordings, logs, graphs, spectra and thermal images are saved on the micro-SD with the date and time in their name (e.g. `IR_2026-11-30_15-12-05.BMP`) and can be downloaded over Wi-Fi from `http://<device>/sd` (newest first).
 
 Full manual with every button (Dutch): [`docs/ui/menuboom.md`](docs/ui/menuboom.md) · [menu tree (PDF)](docs/ui/menuboom.pdf).
 
@@ -94,12 +99,12 @@ The core is a **Waveshare ESP32-S3-Touch-LCD-3.5** (SKU 30733). That board alrea
 
 ## Firmware
 
-**ESPHome 2026.10 + LVGL 9**, with a few local components in [`firmware/esphome/components`](firmware/esphome/components) (MLX90640, VL53L1X with ROI/threshold control and two-point calibration, QMC5883P with on-device calibration and tilt compensation, audio, micro-SD file page). The LCARS instrument screens are drawn on canvases ([`mars_teken*.h`](firmware/esphome/)).
+**ESPHome 2026.10 + LVGL 9**, with a few local components in [`firmware/esphome/components`](firmware/esphome/components) (MLX90640, VL53L1X with ROI/threshold control and two-point calibration, QMC5883P with on-device calibration and tilt compensation, audio, micro-SD file page, guest mode). The LCARS instrument screens are drawn on canvases ([`mars_teken*.h`](firmware/esphome/)).
 
 The YAML is **generated**: edit [`tools/gen_demo.py`](tools/gen_demo.py), not the YAML.
 
 ```text
-1. copy firmware/esphome/secrets.yaml.example  -> secrets.yaml           (Wi-Fi, API key, OTA, hotspot)
+1. copy firmware/esphome/secrets.yaml.example  -> secrets.yaml           (Wi-Fi, phone hotspot, API key, OTA, set-up hotspot)
 2. copy tools/ha_entiteiten_voorbeeld.py       -> tools/ha_entiteiten.py (your own Home Assistant entities)
 3. python tools/gen_demo.py                    (writes firmware/esphome/mars14-demo.yaml + the manual)
 4. esphome run firmware/esphome/mars14-demo.yaml
@@ -108,6 +113,12 @@ The YAML is **generated**: edit [`tools/gen_demo.py`](tools/gen_demo.py), not th
 Run the generator with the Python of your ESPHome environment. On Windows set `PYTHONIOENCODING=utf-8` for `esphome` (the YAML contains characters like `≈`). More in [`firmware/esphome/README.md`](firmware/esphome/README.md).
 
 In Home Assistant, enable **"Allow the device to perform Home Assistant actions"** for the device, otherwise the buttons in menu 1 are silently ignored.
+
+### Guest mode and MODI
+
+The 16 MB flash holds two program slots. M.A.R.S. runs from one; **INSTELLINGEN › SOFTWARE** (or row 5 of the main menu for MODI) writes a `.BIN` from `/APPS` on the micro-SD into the other slot and restarts into it. *TERUG NAAR M.A.R.S.*, a reset or a power cycle brings M.A.R.S. back with all its settings (app rollback: the guest never confirms itself). Details: [`firmware/esphome/README.md`](firmware/esphome/README.md#guest-mode-software).
+
+**MODI** (`MODI.BIN`) bundles four modes in one guest program, so switching between them is instant. Sources, build steps and the manual (Dutch): [`firmware/gast/`](firmware/gast/) · [`MODI.md`](firmware/gast/MODI.md). Upload the `.ota.bin` via `http://<device>/sd` › UPLOADEN.
 
 ### Calibration in the case
 
@@ -132,7 +143,8 @@ In Home Assistant, enable **"Allow the device to perform Home Assistant actions"
 - Lux and colour temperature are not yet calibrated (waiting for the diffuser).
 - The temperature correction is a fixed estimate; it is less accurate in the first minutes after a warm restart and with the screen asleep.
 - Inside the case the horizontal magnetic field is weak, so the compass can be a bit restless near metal.
-- Internet radio over an open (phone) hotspot did not work reliably yet.
+- The phone hotspot as a second network is built but not yet tested on the road (internet radio over a hotspot was unreliable before).
+- In the web demo MODI shows an overview of the four modes; the games themselves only run on the device.
 - Battery life is an estimate (≈ 8 h at 230 mA); a real measurement is still to come.
 - No voice assistant yet (the microphone is used by the recorder, analyser, sound level meter and tuner).
 
