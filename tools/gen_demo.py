@@ -203,7 +203,10 @@ def rij(x, y, w, h, kleur, nummer, titel, sub, naar, stip=False):
     naar = None if actie else naar
     items = [knop(x, y, nw, h, kleur, [label(nummer, 0, 0, "f30", ZW, "CENTER")], naar=naar,
                   r=min(18, h // 2), actie=actie)]
-    kind = [label(titel, -12, 4, "f24", ZW, "TOP_RIGHT"), label(sub, -12, -4, "f12", ZW, "BOTTOM_RIGHT")]
+    if h >= 52:
+        kind = [label(titel, -12, 4, "f24", ZW, "TOP_RIGHT"), label(sub, -12, -4, "f12", ZW, "BOTTOM_RIGHT")]
+    else:   # low rows (main menu with 5 rows): smaller title, so title and subtitle never overlap
+        kind = [label(titel, -12, 3, "f18", ZW, "TOP_RIGHT"), label(sub, -12, -3, "f12", ZW, "BOTTOM_RIGHT")]
     if stip:   # notification dot; a string = its id (hidden until Home Assistant reports something)
         extra = {"id": stip, "hidden": True} if isinstance(stip, str) else {}
         kind.append(blok(-8, 8, 12, 12, RD, 6, align="TOP_RIGHT", border_width=2, border_color=hexc(ZW), **extra))
@@ -236,7 +239,7 @@ SCHERM_AAN = ("auto c = id(backlight).turn_on();\nc.set_brightness(id(helder) / 
 SLAAP = [{"lambda": Lambda("auto c = id(backlight).turn_off();\nc.perform();")},
          {"lvgl.page.show": {"id": "p_slaap", "animation": "NONE"}}]
 UIT_VENSTER = "lv_obj_t *o = (lv_obj_t *) id(hm_uit);\n"
-# Guest mode: main menu row 5 starts M.A.R.S. 14 MODI (MODI.BIN: games, clock, guard, lab) in one tap; other programs
+# Guest mode: main menu row 5 starts MODI (MODI.BIN: games, clock, guard, lab) in one tap; other programs
 # via INSTELLINGEN > SOFTWARE. so_van remembers where the SOFTWARE page was opened from (TERUG = exactly one step).
 NAAR_GASTEN = lambda van: [{"lambda": Lambda(f"id(so_van) = {van};")},
                            {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]
@@ -261,7 +264,7 @@ rijen = [(OR, "1", "HUISSYSTEMEN", "HOME ASSISTANT · BEDIENEN EN UITLEZEN", "p_
          (BL, "2", "SENSORSCAN", "METEN · GRAFIEK · REGISTREREN", "p_param", False),
          (LI, "3", "MEDIA", "RECORDER · TOON · ANALYSER · STREAMING", "p_media", False),
          (GROEN, "4", "MEETINSTRUMENTEN", "WATERPAS · LASER · IR · STEMAPPARAAT", "p_meet", False),
-         (PE, "5", "M.A.R.S. 14", "SPELLEN · WACHTPOST · WACHTER · LAB", START_MODI, False)]
+         (PE, "5", "MODI", "SPELLEN · WACHTPOST · WACHTER · LAB", START_MODI, False)]
 for i, (k, n, t, s, naar, stip) in enumerate(rijen):
     w += rij(X0, 66 + i * 51, XW, 47, k, n, t, s, naar, stip)
 # UITZETTEN: confirmation window over the content; JA lets the AXP2101 switch the power off (register 0x10 bit 0)
@@ -2819,7 +2822,7 @@ print(f"geschreven: {OUT} ({len(PAGES)} schermen)")
 # Only the short explanation per screen is written by hand (UITLEG). Status: ECHT = really measures / works,
 # DEMO = sample values, MENU = only leads to other screens.
 UITLEG = {
-    "p_hoofd": ("MENU", "Startscherm. Vier hoofdgroepen plus rij 5 M.A.R.S. 14: één tik start het programma MODI "
+    "p_hoofd": ("MENU", "Startscherm. Vier hoofdgroepen plus rij 5 MODI: één tik start het programma MODI "
                         "(spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven "
                         "de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; "
                         "meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
@@ -2830,7 +2833,7 @@ UITLEG = {
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
     "p_soft": ("ECHT", "Software (gastmodus; via INSTELLINGEN > SOFTWARE): start een ander programma van de micro-SD en "
-                       "kom daarna terug. Het gewone programma, M.A.R.S. 14 MODI (MODI.BIN: SPELLEN, WACHTPOST, WACHTER en "
+                       "kom daarna terug. Het gewone programma, MODI (MODI.BIN: SPELLEN, WACHTPOST, WACHTER en "
                        "LAB, onderling direct wisselen), start je met rij 5 in het HOOFDMENU; dit scherm toont dan de "
                        "voortgang. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart; onbekende programma's "
                        "krijgen hun bestandsnaam, of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het "

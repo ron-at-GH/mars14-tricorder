@@ -188,12 +188,23 @@ lvgl:
 {paginas}
 """
 
-TEGELS = [  # (mode, title, explanation, colour, first page)
-    ("SPEL", "SPELLETJESBOX", "10 SPELLEN: KANTELEN, SCHUDDEN, BLAZEN, ZINGEN, DUEL", "0xCC99CC", "p_menu"),
-    ("WACHT", "WACHTPOST", "KLOK · WEKKER · KUBUSTIMER · WEER & LUCHT", "0xFFCC66", "p_klok"),
-    ("WACHTER", "WACHTER", "LASERSTRAAL · BEWEGING · WARMTE · LOGBOEK", "0xCC6666", "p_wmenu"),
-    ("LAB", "LAB", "DRAAIMETER · SLINGER · KLAPMETER · WARMTEPORTRET", "0x66CC66", "p_lmenu"),
+TEGELS = [  # (mode, title, explanation in two short lines, colour, first page)
+    ("SPEL", "SPELLETJESBOX", ("10 SPELLEN: KANTELEN,", "SCHUDDEN, BLAZEN, ZINGEN"), "0xCC99CC", "p_menu"),
+    ("WACHT", "WACHTPOST", ("KLOK · WEKKER", "KUBUSTIMER · WEER"), "0xFFCC66", "p_klok"),
+    ("WACHTER", "WACHTER", ("LASERSTRAAL · BEWEGING", "WARMTE · LOGBOEK"), "0xCC6666", "p_wmenu"),
+    ("LAB", "LAB", ("DRAAIMETER · SLINGER", "KLAPMETER · KUNST"), "0x66CC66", "p_lmenu"),
 ]
+
+
+def terug_naar_modi(tekst, naam):
+    """In MODI a mode is one level below the MODI page: its TERUG NAAR M.A.R.S. button becomes TERUG (to MODI)."""
+    tekst = re.sub(r"^(\s*)- lambda: id\(gast\)->terug_naar_mars\(\);$",
+                   r"\1- lambda: modi::naar(modi::KEUZE);\n\1- lvgl.page.show: p_modi", tekst, flags=re.M)
+    # WACHTPOST has it on its INSTELLINGEN page: there plain "TERUG" would suggest "back to the clock"
+    nieuw = "TERUG NAAR MODI" if naam == "wachtpost.yaml" else "TERUG"
+    tekst = tekst.replace('text: "TERUG NAAR M.A.R.S."', 'text: "%s"' % nieuw)
+    tekst = re.sub(r'text: "TERUG\\nNAAR\\nM\.A\.R\.S\."', 'text: "TERUG"', tekst)  # side button WACHTER
+    return tekst
 
 
 def modi_pagina():
@@ -239,8 +250,8 @@ def modi_pagina():
             pressed: {{bg_color: 0xFFFFFF}}
             widgets:
               - label: {{text: "{titel}", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 6}}
-              - label: {{text: "MODUS {i + 1}", text_color: 0x000000, align: TOP_RIGHT, x: -14, y: 10}}
-              - label: {{text: "{uitleg}", text_color: 0x000000, long_mode: WRAP, width: 166, align: BOTTOM_LEFT, x: 16, y: -6}}
+              - label: {{text: "{uitleg[0]}", text_color: 0x000000, long_mode: CLIP, width: 166, height: 18, align: BOTTOM_LEFT, x: 16, y: -24}}
+              - label: {{text: "{uitleg[1]}", text_color: 0x000000, long_mode: CLIP, width: 166, height: 18, align: BOTTOM_LEFT, x: 16, y: -6}}
             on_click:
               - lambda: modi::naar(modi::{modus});
               - lvgl.page.show: {eerste}
@@ -254,7 +265,7 @@ def modi_pagina():
             bg_color: 0xCC6666
             pressed: {bg_color: 0xFFFFFF}
             widgets:
-              - label: {text: "TERUG NAAR M.A.R.S.", text_font: f24, text_color: 0x000000, align: CENTER}
+              - label: {text: "TERUG NAAR M.A.R.S. 14", text_font: f24, text_color: 0x000000, align: CENTER}
             on_click:
               - lambda: id(gast)->terug_naar_mars();
         - label: {id: md_st, text: "", text_color: 0xFF9900, x: 90, y: 302}"""
@@ -265,7 +276,7 @@ def main():
     opstart, ints, tops, pags = [], [], [], []
     sensoren = []
     for naam, paren in BRONNEN:
-        t = hernoem(lees(naam), paren)
+        t = terug_naar_modi(hernoem(lees(naam), paren), naam)
         opstart += ["            {  // ---- " + naam] + opstart_lambda(t) + ["            }"]
         # intervals; the per-mode guest status line is replaced by the one on the MODI page
         regels = [r for r in intervallen(t) if not r.strip().startswith("#")]
