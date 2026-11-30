@@ -1,205 +1,30 @@
 #pragma once
-// M.A.R.S. 14 - SPELLETJESBOX (guest program, guest mode step 2).
-// Four own games on one LVGL canvas (RGB565, buffer in PSRAM), drawn pixel by pixel every frame:
-//   0 SONDE         tilt: roll a probe to glowing measuring points, avoid wandering red interference
-//   1 STROOMKANAAL  tilt left/right: stay inside a winding energy channel that gets narrower and faster
-//   2 REACTORBALANS tilt left/right: keep a drifting reactor needle in the green field
-//   3 SIGNAALJACHT  touch: tap interference signals away before they reach the core
-// Records and the sound setting live in their own NVS namespace "mars_spel" (never ESPHome preferences, so
-// nothing can collide with M.A.R.S., which shares the NVS partition). Sound: ES8311 speaker, can be muted.
-// Included in main.cpp via esphome: includes (spelbox.yaml).
+// M.A.R.S. 14 - SPELLETJESBOX v2 (guest program). Nine own games on one LVGL canvas (RGB565, PSRAM):
+//   KANTELEN     0 SONDE, 1 STROOMKANAAL, 2 REACTORBALANS          (QMI8658, level = hold during 3-2-1)
+//   AANRAKEN     3 SIGNAALJACHT
+//   SCHUDDEN     4 DOBBELBAK (1-5 dice, hold by tapping), 5 ORAKEL
+//   ZINTUIGEN    6 ZWEEFSONDE (blow into the microphone), 7 DUEL (two players, reaction), 8 WARMTEJACHT
+//                (hide something warm, find it with the thermal camera)
+// Records + settings in the own NVS namespace "mars_spel". Helpers (Pix, Geluid, Mic, Houding): gast.h.
+// Games 0-3 (SONDE, STROOMKANAAL, REACTORBALANS, SIGNAALJACHT) are at the end of the class.
 
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <initializer_list>
-#include <string>
+#include "gast.h"
 
-#include "esp_heap_caps.h"
-#include "lvgl.h"
-#include "nvs.h"
-
-#include "esphome/components/audio/audio.h"
-#include "esphome/components/output/binary_output.h"
-#include "esphome/components/speaker/speaker.h"
-#include "esphome/core/hal.h"
-#include "esphome/core/helpers.h"
+#include "esphome/components/mlx90640/mlx90640.h"
 
 namespace spel {
+using namespace lcars;
 
-// LCARS colours (as M.A.R.S.; the guest frame itself is lilac/blue)
-constexpr uint32_t BL = 0x9999FF, LI = 0xCC99CC, PE = 0xFFCC99, OR = 0xFF9900, RD = 0xCC6666, GR = 0x66CC66,
-                   GE = 0xFFCC66, WIT = 0xFFFFFF, ZW = 0x000000, DONKER = 0x2A2A38;
-constexpr float PI_F = 3.14159265f;
+inline int nvs_lees(const char *k, int d) { return lcars::nvs_lees("mars_spel", k, d); }
+inline void nvs_schrijf(const char *k, int v) { lcars::nvs_schrijf("mars_spel", k, v); }
 
-inline uint16_t k565(uint32_t h) { return lv_color_to_u16(lv_color_hex(h)); }
-inline float rnd() { return (esphome::random_uint32() >> 8) * (1.0f / 16777216.0f); }
-inline float rnd(float a, float b) { return a + (b - a) * rnd(); }
-
-// ---------------------------------------------------------------- NVS (own namespace)
-inline int nvs_lees(const char *k, int standaard) {
-  nvs_handle_t h;
-  int32_t v = standaard;
-  if (nvs_open("mars_spel", NVS_READONLY, &h) == ESP_OK) {
-    nvs_get_i32(h, k, &v);
-    nvs_close(h);
-  }
-  return v;
-}
-inline void nvs_schrijf(const char *k, int v) {
-  nvs_handle_t h;
-  if (nvs_open("mars_spel", NVS_READWRITE, &h) == ESP_OK) {
-    nvs_set_i32(h, k, v);
-    nvs_commit(h);
-    nvs_close(h);
-  }
-}
-
-// ---------------------------------------------------------------- pixels of the canvas
-struct Pix {
-  uint16_t *p = nullptr;
-  int s = 0, w = 0, h = 0;
-  explicit Pix(lv_obj_t *c) {
-    if (c == nullptr)
-      return;
-    lv_draw_buf_t *db = lv_canvas_get_draw_buf(c);
-    if (db == nullptr)
-      return;
-    this->p = (uint16_t *) db->data;
-    this->s = db->header.stride / 2;
-    this->w = db->header.w;
-    this->h = db->header.h;
-  }
-  bool ok() const { return this->p != nullptr; }
-  void hlijn(int x0, int x1, int y, uint16_t k) {
-    if (y < 0 || y >= this->h)
-      return;
-    if (x0 > x1)
-      std::swap(x0, x1);
-    x0 = std::max(x0, 0);
-    x1 = std::min(x1, this->w - 1);
-    uint16_t *r = this->p + y * this->s;
-    for (int x = x0; x <= x1; x++)
-      r[x] = k;
-  }
-  void vul(uint16_t k) {
-    for (int y = 0; y < this->h; y++)
-      this->hlijn(0, this->w - 1, y, k);
-  }
-  void blok(int x, int y, int bw, int bh, uint16_t k) {
-    for (int j = y; j < y + bh; j++)
-      this->hlijn(x, x + bw - 1, j, k);
-  }
-  void schijf(float cx, float cy, float r, uint16_t k) {
-    int y0 = (int) floorf(cy - r), y1 = (int) ceilf(cy + r);
-    for (int y = y0; y <= y1; y++) {
-      float dy = y - cy, q = r * r - dy * dy;
-      if (q < 0)
-        continue;
-      float dx = sqrtf(q);
-      this->hlijn((int) lroundf(cx - dx), (int) lroundf(cx + dx), y, k);
-    }
-  }
-  void ring(float cx, float cy, float r, float d, uint16_t k) {
-    float ri = std::max(0.0f, r - d);
-    int y0 = (int) floorf(cy - r), y1 = (int) ceilf(cy + r);
-    for (int y = y0; y <= y1; y++) {
-      float dy = y - cy, qo = r * r - dy * dy;
-      if (qo < 0)
-        continue;
-      float xo = sqrtf(qo), qi = ri * ri - dy * dy;
-      if (qi <= 0) {
-        this->hlijn((int) lroundf(cx - xo), (int) lroundf(cx + xo), y, k);
-      } else {
-        float xi = sqrtf(qi);
-        this->hlijn((int) lroundf(cx - xo), (int) lroundf(cx - xi), y, k);
-        this->hlijn((int) lroundf(cx + xi), (int) lroundf(cx + xo), y, k);
-      }
-    }
-  }
-  void lijn(float x1, float y1, float x2, float y2, float r, uint16_t k) {
-    float dx = x2 - x1, dy = y2 - y1;
-    int n = std::max(1, (int) std::max(fabsf(dx), fabsf(dy)));
-    for (int i = 0; i <= n; i++)
-      this->schijf(x1 + dx * i / n, y1 + dy * i / n, r, k);
-  }
-  void kader(int d, uint16_t k) {
-    this->blok(0, 0, this->w, d, k);
-    this->blok(0, this->h - d, this->w, d, k);
-    this->blok(0, 0, d, this->h, k);
-    this->blok(this->w - d, 0, d, this->h, k);
-  }
-};
-
-// ---------------------------------------------------------------- sound (speaker keeps running, PA on = sound)
-struct Toon {
-  float hz;  // 0 = silence
-  int ms;
-};
-
-class Geluid {
- public:
-  static constexpr int SR = 48000;
-  static constexpr size_t MAX = SR * 6 / 10;  // 0.6 s per call
-  static constexpr float AMP = 3200.0f;       // about -20 dBFS, like the M.A.R.S. clicks
-
-  void koppel(esphome::speaker::Speaker *s, esphome::output::BinaryOutput *pa) {
-    this->spk_ = s;
-    this->pa_ = pa;
-  }
-  void zet(bool aan) {
-    this->aan_ = aan;
-    if (aan && this->spk_ != nullptr && !this->gestart_) {
-      this->spk_->set_audio_stream_info(esphome::audio::AudioStreamInfo(16, 2, SR));
-      this->spk_->set_volume(0.678f);  // ES8311 reg 0x32 = 173 = -9 dB (M.A.R.S. volume step 2)
-      this->spk_->start();
-      this->gestart_ = true;
-    }
-    if (this->pa_ != nullptr) {
-      if (aan)
-        this->pa_->turn_on();
-      else
-        this->pa_->turn_off();
-    }
-  }
-  bool aan() const { return this->aan_; }
-  void speel(std::initializer_list<Toon> tonen) {
-    if (!this->aan_ || this->spk_ == nullptr)
-      return;
-    if (this->buf_ == nullptr)
-      this->buf_ = (int16_t *) heap_caps_malloc(MAX * 2 * sizeof(int16_t), MALLOC_CAP_SPIRAM);
-    if (this->buf_ == nullptr)
-      return;
-    size_t n = 0;
-    const float fade = SR * 0.004f;  // 4 ms fade in/out: no clicks from the edges
-    for (const Toon &t : tonen) {
-      int m = SR * t.ms / 1000;
-      for (int i = 0; i < m && n < MAX; i++, n++) {
-        float v = 0;
-        if (t.hz > 0) {
-          float env = std::min(1.0f, std::min((float) i, (float) (m - i)) / fade);
-          v = AMP * env * sinf(2.0f * PI_F * t.hz * i / SR);
-        }
-        this->buf_[2 * n] = this->buf_[2 * n + 1] = (int16_t) v;
-      }
-    }
-    this->spk_->play((const uint8_t *) this->buf_, n * 4, 0);
-  }
-
- protected:
-  esphome::speaker::Speaker *spk_{nullptr};
-  esphome::output::BinaryOutput *pa_{nullptr};
-  bool aan_{true};
-  bool gestart_{false};
-  int16_t *buf_{nullptr};
-};
-
-// ---------------------------------------------------------------- the game box
 enum Fase : uint8_t { KLAAR = 0, AFTEL, BEZIG, AF };
-constexpr int N = 4;
-inline const char *const NAAM[N] = {"SONDE", "STROOMKANAAL", "REACTORBALANS", "SIGNAALJACHT"};
-inline const char *const KORT[N] = {"SONDE", "KANAAL", "REACTOR", "SIGNAAL"};
+enum SpelNr : uint8_t { SONDE = 0, KANAAL, REACTOR, SIGNAAL, DOBBEL, ORAKEL, ZWEEF, DUEL, WARMTE, N_SPEL };
+constexpr int N = N_SPEL;
+inline const char *const NAAM[N] = {"SONDE",     "STROOMKANAAL", "REACTORBALANS", "SIGNAALJACHT", "DOBBELBAK",
+                                    "ORAKEL",    "ZWEEFSONDE",   "DUEL",          "WARMTEJACHT"};
+inline const char *const KORT[N] = {"SONDE", "KANAAL", "REACTOR", "SIGNAAL", "DOBBELBAK",
+                                    "ORAKEL", "ZWEEFSONDE", "DUEL", "WARMTEJACHT"};
 inline const char *const UITLEG[N] = {
     "KANTEL M.A.R.S. EN LAAT DE SONDE ROLLEN.\nVANG DE OPLICHTENDE MEETPUNTEN EN ONTWIJK DE RODE "
     "STORINGEN.\nEEN BOTSING KOST 5 SECONDEN. JE HEBT 60 SECONDEN.",
@@ -208,14 +33,64 @@ inline const char *const UITLEG[N] = {
     "DE REACTORNAALD DRIJFT WEG. KANTEL LINKS EN RECHTS OM HEM IN HET GROENE VELD TE HOUDEN.\n"
     "IN HET RODE VELD LOOPT DE LAST OP. LAST VOL = NOODSTOP.",
     "TIK DE RODE SIGNALEN WEG VOORDAT ZE DE KERN RAKEN.\nDE KERN HEEFT DRIE SCHILDEN.\n"
-    "HET WORDT STEEDS DRUKKER."};
-inline const char *const SLEUTEL[N] = {"rec0", "rec1", "rec2", "rec3"};
-inline const bool KANTEL[N] = {true, true, true, false};
+    "HET WORDT STEEDS DRUKKER.",
+    "SCHUD M.A.R.S. EN DE STENEN ROLLEN (OF TIK WERP).\nTIK EEN STEEN AAN OM HEM VAST TE HOUDEN.\n"
+    "ONDERAAN KIES JE 1 TOT 5 STENEN.",
+    "STEL HARDOP EEN JA/NEE-VRAAG EN SCHUD M.A.R.S.\nDE SENSOREN ANALYSEREN EN GEVEN ANTWOORD.\n"
+    "(ALLEEN VOOR DE GEZELLIGHEID.)",
+    "BLAAS IN DE MICROFOON (LINKS ONDERAAN) EN DE SONDE STIJGT.\nHOUD HEM IN HET LILA VENSTER, DAT OP EN NEER "
+    "BEWEEGT.\nEERST 3 TELLEN STIL: DAN MEET IK DE ACHTERGROND. 60 SECONDEN.",
+    "TWEE SPELERS: LINKS EN RECHTS VAN HET SCHERM.\nWACHT TOT HET SCHERM OPLICHT EN TIK DAN OP JE EIGEN KANT.\n"
+    "TE VROEG = PUNT VOOR DE ANDER. WIE EERST 5 HEEFT, WINT.",
+    "DE VERSTOPPER RICHT OP IETS WARMS (KOP THEE, HAND) EN TIKT VASTLEGGEN.\nDAARNA ZOEKT DE ANDER MET "
+    "ALLEEN DE WARMTEMETER EN DE PIEPJES.\nHOE SNELLER GEVONDEN, HOE BETER."};
+inline const char *const SLEUTEL[N] = {"rec0", "rec1", "rec2", "rec3", "rec4", "rec5", "rec6", "rec7", "rec8"};
+inline const bool KANTEL[N] = {true, true, true, false, false, false, false, false, false};
+inline const bool AFTELLEN[N] = {true, true, true, true, false, false, true, false, false};
+inline const bool HEEFT_RECORD[N] = {true, true, true, true, false, false, true, true, true};
+inline const bool LAGER_BETER[N] = {false, false, false, false, false, false, false, true, true};
+
+inline const char *const ORAKEL_ANTWOORD[] = {
+    "JA. DE SENSOREN ZIJN HET EENS.",
+    "NEE. ALLE 14 ZINTUIGEN ZEGGEN NEE.",
+    "KANS OP SUCCES: 87,3 %.",
+    "KANS OP SUCCES: 12,4 %. PROBEER HET TOCH.",
+    "HERHAAL DE SCAN LATER.",
+    "DE LUCHTDRUK ZEGT: WACHT NOG EVEN.",
+    "ZONDER TWIJFEL.",
+    "DAT ZIT ER DIK IN.",
+    "HET SIGNAAL IS TE ZWAK. VRAAG HET OPNIEUW.",
+    "MIJN WARMTEBEELD TOONT TWIJFEL.",
+    "BEVESTIGD.",
+    "NIET TE BEPALEN: TE VEEL RUIS.",
+    "JA, MAAR NIET VANDAAG.",
+    "ABSOLUUT NIET.",
+    "DE KOMPASNAALD WIJST NAAR JA.",
+    "EERST EEN RAAM OPEN. DAN NOG EENS VRAGEN.",
+    "ALLE SYSTEMEN GROEN: DOEN!",
+    "ROOD ALARM. NIET DOEN.",
+    "MISSCHIEN. DE DOOS DENKT NOG.",
+    "DE STERREN STAAN GUNSTIG.",
+    "MIJN LASER MEET: NOG TE VER WEG.",
+    "JA. HET IS LOGISCH.",
+    "GEEN COMMENTAAR.",
+    "DE UITKOMST IS POSITIEF.",
+    "VRAAG HET MORGEN NOG EENS.",
+    "HET SPECTRUM KLEURT GROEN: JA.",
+    "DE BEWEGINGSSENSOR AARZELT.",
+    "JE WEET HET ANTWOORD AL.",
+    "MEER GEGEVENS NODIG.",
+    "JA. HONDERD PROCENT ZEKER.",
+    "NEE, EN DAT IS MAAR GOED OOK.",
+    "ZET KOFFIE. DAARNA: JA.",
+};
+constexpr int N_ANTWOORD = sizeof(ORAKEL_ANTWOORD) / sizeof(ORAKEL_ANTWOORD[0]);
 
 struct Ui {
   lv_obj_t *doek = nullptr, *hud = nullptr, *titel = nullptr, *ov = nullptr, *ov_titel = nullptr,
-           *ov_tekst = nullptr, *start_t = nullptr, *geluid_m = nullptr, *geluid_s = nullptr;
-  lv_obj_t *rec[N] = {nullptr, nullptr, nullptr, nullptr};
+           *ov_tekst = nullptr, *start_t = nullptr, *geluid_m = nullptr, *geluid_m2 = nullptr,
+           *geluid_s = nullptr, *groot = nullptr;
+  lv_obj_t *rec[N] = {};
 };
 
 struct Obj {
@@ -226,46 +101,50 @@ struct Effect {
   float x = 0, y = 0, t = 1;
   uint32_t k = 0;
 };
-
-inline void zet_tekst(lv_obj_t *l, const char *t) {
-  if (l != nullptr)
-    lv_label_set_text(l, t);
-}
-inline void zichtbaar(lv_obj_t *o, bool z) {
-  if (o == nullptr)
-    return;
-  if (z)
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-  else
-    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
+struct Steen {
+  float x = 0, y = 0, vx = 0, vy = 0, a = 0, va = 0, wissel = 0;
+  int oog = 1;
+  bool vast = false, rolt = false;
+};
 
 class Box {
  public:
   Geluid geluid;
+  Mic mic;
   bool actief = false;  // the game page is on screen
 
   // ---- set-up (on_boot) ----
-  void koppel(const Ui &u, esphome::speaker::Speaker *spk, esphome::output::BinaryOutput *pa) {
+  void koppel(const Ui &u, esphome::speaker::Speaker *spk, esphome::output::BinaryOutput *pa,
+              esphome::microphone::Microphone *m, esphome::mlx90640::MLX90640Component *mlx) {
     this->ui_ = u;
     Pix px(u.doek);
     this->W = px.w;
     this->H = px.h;
+    this->mlx_ = mlx;
     for (int i = 0; i < N; i++)
       this->rec_[i] = nvs_lees(SLEUTEL[i], 0);
-    this->geluid.koppel(spk, pa);
+    this->geluid.koppel(spk, pa, m);
+    this->mic.koppel(m);
     this->geluid.zet(nvs_lees("geluid", 1) != 0);
+    this->n_st_ = std::max(1, std::min(5, nvs_lees("dbn", 3)));
     this->toon_geluid_();
     this->menu_toon();
   }
+  int spel() const { return this->spel_; }
 
   // ---- menu ----
   void menu_toon() {
     this->actief = false;
     this->fase_ = KLAAR;
+    this->geluid.mic_modus(false);
     char b[40];
     for (int i = 0; i < N; i++) {
-      snprintf(b, sizeof(b), "RECORD %s", this->record_tekst_(i, this->rec_[i]).c_str());
+      if (!HEEFT_RECORD[i] || this->ui_.rec[i] == nullptr)
+        continue;
+      if (this->rec_[i] == 0)
+        snprintf(b, sizeof(b), "NOG GEEN RECORD");
+      else
+        snprintf(b, sizeof(b), "RECORD %s", this->record_tekst_(i, this->rec_[i]).c_str());
       zet_tekst(this->ui_.rec[i], b);
     }
   }
@@ -288,19 +167,30 @@ class Box {
     this->t_vorig_ = esphome::millis();
   }
   void start_knop() {
+    if (!AFTELLEN[this->spel_]) {
+      this->vrij_knop_();
+      return;
+    }
     if (this->fase_ == KLAAR || this->fase_ == AF) {
       this->nieuw_spel_();
       this->fase_ = AFTEL;
       this->t_fase_ = esphome::millis();
       this->tel_ = 4;
-      this->som_r_ = this->som_u_ = 0;
-      this->n_nul_ = 0;
+      this->som_r_ = this->som_u_ = this->som_db_ = 0;
+      this->n_nul_ = this->n_db_ = 0;
       zichtbaar(this->ui_.ov, true);
-      zet_tekst(this->ui_.ov_tekst, KANTEL[this->spel_]
-                                        ? "HOUD M.A.R.S. STIL IN JE SPEELHOUDING.\nDIE HOUDING TELT ALS RECHT."
-                                        : "MAAK JE KLAAR.");
+      zichtbaar(this->ui_.groot, false);
+      const char *t = "MAAK JE KLAAR.";
+      if (KANTEL[this->spel_])
+        t = "HOUD M.A.R.S. STIL IN JE SPEELHOUDING.\nDIE HOUDING TELT ALS RECHT.";
+      if (this->spel_ == ZWEEF) {
+        t = "EVEN STIL: IK MEET HET ACHTERGRONDGELUID.";
+        this->geluid.mic_modus(true);
+      }
+      zet_tekst(this->ui_.ov_tekst, t);
       zet_tekst(this->ui_.start_t, "STOP");
     } else {
+      this->geluid.mic_modus(false);
       this->klaar_zetten_();  // STOP: back to the start screen, no score
     }
   }
@@ -313,6 +203,7 @@ class Box {
     float dt = (nu - this->t_vorig_) / 1000.0f;
     this->t_vorig_ = nu;
     dt = std::max(0.0f, std::min(dt, 0.06f));
+    this->geschud_ = this->hd_.stap(ax, ay, az, dt);
     // screen axes (measured 19-11): a_r = to the right, a_u = to the top of the screen
     float a_r = std::isnan(ax) ? 0 : ax, a_u = std::isnan(ay) ? 0 : -ay;
 
@@ -324,6 +215,10 @@ class Box {
         this->som_u_ += a_u;
         this->n_nul_++;
       }
+      if (t >= 1.0f && this->spel_ == ZWEEF) {
+        this->som_db_ += this->mic.niveau_db();
+        this->n_db_++;
+      }
       if (tel != this->tel_ && tel > 0) {
         char b[4];
         snprintf(b, sizeof(b), "%d", tel);
@@ -334,6 +229,7 @@ class Box {
       if (t >= 3.0f) {
         this->nul_r_ = this->n_nul_ ? this->som_r_ / this->n_nul_ : a_r;
         this->nul_u_ = this->n_nul_ ? this->som_u_ / this->n_nul_ : a_u;
+        this->ruis_db_ = this->n_db_ ? this->som_db_ / this->n_db_ : -60.0f;
         this->gx_ = this->gy_ = 0;
         this->t_spel_ = 0;
         this->fase_ = BEZIG;
@@ -353,19 +249,952 @@ class Box {
     this->t_spel_ += dt;
 
     switch (this->spel_) {
-      case 0: this->stap_sonde_(dt); break;
-      case 1: this->stap_kanaal_(dt); break;
-      case 2: this->stap_reactor_(dt); break;
-      default: this->stap_signaal_(dt); break;
+      case SONDE: this->stap_sonde_(dt); break;
+      case KANAAL: this->stap_kanaal_(dt); break;
+      case REACTOR: this->stap_reactor_(dt); break;
+      case SIGNAAL: this->stap_signaal_(dt); break;
+      case DOBBEL: this->stap_dobbel_(dt); break;
+      case ORAKEL: this->stap_orakel_(dt); break;
+      case ZWEEF: this->stap_zweef_(dt); break;
+      case DUEL: this->stap_duel_(dt); break;
+      default: this->stap_warmte_(dt); break;
     }
-    this->teken_();
-    this->hud_();
+    if (this->fase_ == BEZIG) {
+      this->teken_();
+      this->hud_();
+    }
   }
 
   // touch on the canvas (canvas coordinates)
   void tik(int x, int y) {
-    if (this->fase_ != BEZIG || this->spel_ != 3)
+    if (this->fase_ != BEZIG)
       return;
+    if (this->spel_ == SIGNAAL)
+      this->tik_signaal_(x, y);
+    else if (this->spel_ == DOBBEL)
+      this->tik_dobbel_(x, y);
+    else if (this->spel_ == DUEL)
+      this->tik_duel_(x);
+  }
+
+ protected:
+  static constexpr int MAXSTOR = 8, MAXSIG = 16, MAXEFF = 8, RING = 512, SPOOR = 160;
+
+  Ui ui_;
+  int W = 0, H = 0;
+  int spel_ = 0;
+  Fase fase_ = KLAAR;
+  int rec_[N] = {};
+  uint32_t t_vorig_ = 0, t_fase_ = 0;
+  int tel_ = 4;
+  float som_r_ = 0, som_u_ = 0, nul_r_ = 0, nul_u_ = 0, som_db_ = 0, ruis_db_ = -60;
+  int n_nul_ = 0, n_db_ = 0;
+  float gx_ = 0, gy_ = 0, t_spel_ = 0;
+  Houding hd_;
+  bool geschud_ = false;
+  std::string hud_tekst_, groot_tekst_;
+  Achtergrond achter_;
+  esphome::mlx90640::MLX90640Component *mlx_ = nullptr;
+
+  // SONDE
+  Obj sonde_, punt_, stor_[MAXSTOR];
+  int n_stor_ = 0, punten_ = 0;
+  float tijd_over_ = 60, flits_ = 0;
+  // STROOMKANAAL
+  float cen_[RING], hw_[RING];
+  long gen_s_ = -1, mijl_ = 0;
+  float c_ = 0, cv_ = 0, d_ = 0, bx_ = 0, bvx_ = 0;
+  // REACTORBALANS
+  float p_ = 0, v_ = 0, f1_ = 0, f2_ = 0, kick_ = 0, groen_ = 0, last_ = 0, rood_piep_ = 0;
+  // SIGNAALJACHT
+  Obj sig_[MAXSIG];
+  Effect eff_[MAXEFF];
+  float spawn_ = 1;
+  int schild_ = 3;
+  // DOBBELBAK
+  Steen st_[5];
+  int n_st_ = 3;
+  bool gerold_ = false;
+  float rammel_t_ = 0, klik_t_ = 0;
+  std::string dob_melding_;
+  // ORAKEL
+  int ork_fase_ = 0, ork_laatst_ = -1;
+  float ork_t_ = 0, pa_[40] = {}, pr_[40] = {}, ps_[40] = {};
+  // ZWEEFSONDE
+  float zy_ = 0, zv_ = 0, zf1_ = 0, zf2_ = 0, zin_ = 0, adem_ = 0, zc_ = 0.5f, zh_ = 0.16f;
+  float spoor_y_[SPOOR] = {}, spoor_c_[SPOOR] = {}, spoor_h_[SPOOR] = {};
+  int spoor_i_ = 0;
+  // DUEL
+  int du_score_[2] = {0, 0}, du_fase_ = 0, du_best_ = 0, du_winnaar_ = -1;
+  float du_t_ = 0, du_wacht_ = 2;
+  uint32_t du_nu_ms_ = 0;
+  // WARMTEJACHT
+  int wj_fase_ = 0;
+  float wj_doel_ = 0, wj_omg_ = 0, wj_mid_ = NAN, wj_gem_ = NAN, wj_t_ = 0, wj_raak_ = 0, wj_piep_ = 0, wj_q_ = 0,
+        wj_melding_t_ = 0;
+
+  // ---------------------------------------------------------------- common
+  std::string record_tekst_(int spel, int v) const {
+    char b[24];
+    switch (spel) {
+      case KANAAL: snprintf(b, sizeof(b), "%d M", v); break;
+      case REACTOR:
+      case ZWEEF:
+      case WARMTE: snprintf(b, sizeof(b), "%d,%d S", v / 10, v % 10); break;
+      case DUEL: snprintf(b, sizeof(b), "%d MS", v); break;
+      default: snprintf(b, sizeof(b), "%d", v); break;
+    }
+    return b;
+  }
+  int score_() const {
+    switch (this->spel_) {
+      case SONDE: return this->punten_;
+      case KANAAL: return (int) (this->d_ / 10);
+      case REACTOR: return (int) (this->groen_ * 10);
+      case SIGNAAL: return this->punten_;
+      case ZWEEF: return (int) (this->zin_ * 10);
+      case DUEL: return this->du_best_;
+      case WARMTE: return (int) (this->wj_t_ * 10);
+      default: return 0;
+    }
+  }
+  void toon_geluid_() {
+    const char *t = this->geluid.aan() ? "GELUID\nAAN" : "GELUID\nSTIL";
+    zet_tekst(this->ui_.geluid_m, t);
+    zet_tekst(this->ui_.geluid_m2, t);
+    zet_tekst(this->ui_.geluid_s, t);
+  }
+  void groot_(const std::string &t) {
+    if (t == this->groot_tekst_)
+      return;
+    this->groot_tekst_ = t;
+    zet_tekst(this->ui_.groot, t);
+    zichtbaar(this->ui_.groot, !t.empty());
+  }
+  void nieuw_spel_() {
+    switch (this->spel_) {
+      case SONDE: this->start_sonde_(); break;
+      case KANAAL: this->start_kanaal_(); break;
+      case REACTOR: this->start_reactor_(); break;
+      case SIGNAAL: this->start_signaal_(); break;
+      case DOBBEL: this->start_dobbel_(); break;
+      case ORAKEL: this->start_orakel_(); break;
+      case ZWEEF: this->start_zweef_(); break;
+      case DUEL: this->start_duel_(); break;
+      default: this->start_warmte_(); break;
+    }
+    this->t_spel_ = 0;
+    this->gx_ = this->gy_ = 0;
+  }
+  void klaar_zetten_() {
+    this->fase_ = KLAAR;
+    this->groot_("");
+    this->nieuw_spel_();
+    this->teken_();
+    this->hud_();
+    zet_tekst(this->ui_.titel, KORT[this->spel_]);
+    zet_tekst(this->ui_.ov_titel, NAAM[this->spel_]);
+    std::string t = std::string(UITLEG[this->spel_]) + "\n\n";
+    if (HEEFT_RECORD[this->spel_])
+      t += (this->rec_[this->spel_] ? "RECORD: " + this->record_tekst_(this->spel_, this->rec_[this->spel_])
+                                    : std::string("NOG GEEN RECORD")) +
+           "  ·  ";
+    t += "TIK OP START";
+    zet_tekst(this->ui_.ov_tekst, t);
+    zichtbaar(this->ui_.ov, true);
+    zet_tekst(this->ui_.start_t, "START");
+  }
+  // games without countdown: START opens the game, later START does the game's own action
+  void vrij_knop_() {
+    if (this->fase_ == KLAAR || this->fase_ == AF) {
+      this->nieuw_spel_();
+      this->fase_ = BEZIG;
+      this->t_spel_ = 0;
+      zichtbaar(this->ui_.ov, false);
+      this->groot_("");
+      const char *k = "STOP";
+      if (this->spel_ == DOBBEL)
+        k = "WERP";
+      else if (this->spel_ == ORAKEL)
+        k = "VRAAG";
+      else if (this->spel_ == WARMTE)
+        k = "VAST-\nLEGGEN";
+      zet_tekst(this->ui_.start_t, k);
+      return;
+    }
+    switch (this->spel_) {
+      case DOBBEL:
+        this->werp_(0.6f);
+        break;
+      case ORAKEL:
+        this->vraag_();
+        break;
+      case WARMTE:
+        this->warmte_knop_();
+        break;
+      default:
+        this->klaar_zetten_();  // DUEL: STOP
+        break;
+    }
+  }
+  void einde_(const char *kop, bool telt = true) {
+    this->geluid.mic_modus(false);
+    this->fase_ = AF;
+    this->teken_();
+    this->hud_();
+    this->groot_("");
+    int sc = this->score_();
+    bool nieuw = false;
+    if (telt && HEEFT_RECORD[this->spel_] && sc > 0) {
+      int r = this->rec_[this->spel_];
+      nieuw = LAGER_BETER[this->spel_] ? (r == 0 || sc < r) : sc > r;
+      if (nieuw) {
+        this->rec_[this->spel_] = sc;
+        nvs_schrijf(SLEUTEL[this->spel_], sc);
+      }
+    }
+    zet_tekst(this->ui_.ov_titel, kop);
+    std::string t;
+    if (telt && sc > 0) {
+      t = (this->spel_ == DUEL ? "SNELSTE REACTIE: " : "SCORE: ") + this->record_tekst_(this->spel_, sc) + "\n" +
+          (nieuw ? std::string("NIEUW RECORD!")
+                 : "RECORD: " + this->record_tekst_(this->spel_, this->rec_[this->spel_]));
+    } else if (this->rec_[this->spel_]) {
+      t = "RECORD: " + this->record_tekst_(this->spel_, this->rec_[this->spel_]);
+    }
+    t += "\n\nSTART = NOG EEN KEER  ·  MENU = ANDER SPEL";
+    zet_tekst(this->ui_.ov_tekst, t);
+    zichtbaar(this->ui_.ov, true);
+    zet_tekst(this->ui_.start_t, "START");
+    if (nieuw)
+      this->geluid.speel({{784, 90}, {988, 90}, {1175, 90}, {1568, 220}});
+    else
+      this->geluid.speel({{660, 120}, {494, 120}, {330, 260}});
+  }
+  void hud_() {
+    char b[64];
+    switch (this->spel_) {
+      case SONDE:
+        snprintf(b, sizeof(b), "PUNTEN %d  ·  TIJD %d", this->punten_, (int) ceilf(this->tijd_over_));
+        break;
+      case KANAAL:
+        snprintf(b, sizeof(b), "AFSTAND %d M", (int) (this->d_ / 10));
+        break;
+      case REACTOR: {
+        int g = (int) (this->groen_ * 10);
+        snprintf(b, sizeof(b), "GROEN %d,%d S  ·  LAST %d %%", g / 10, g % 10, (int) (this->last_ * 100));
+        break;
+      }
+      case SIGNAAL:
+        snprintf(b, sizeof(b), "PUNTEN %d  ·  SCHILDEN %d", this->punten_, std::max(0, this->schild_));
+        break;
+      case DOBBEL: {
+        bool rolt = false;
+        int som = 0;
+        for (int i = 0; i < this->n_st_; i++) {
+          rolt |= this->st_[i].rolt;
+          som += this->st_[i].oog;
+        }
+        if (rolt || this->hd_.schudt)
+          snprintf(b, sizeof(b), "ROLLEN...");
+        else if (!this->dob_melding_.empty())
+          snprintf(b, sizeof(b), "SOM %d  ·  %s", som, this->dob_melding_.c_str());
+        else
+          snprintf(b, sizeof(b), "SOM %d", som);
+        break;
+      }
+      case ORAKEL:
+        snprintf(b, sizeof(b), "%s", this->ork_fase_ == 1 ? "ANALYSEREN..." : "SCHUD VOOR ANTWOORD");
+        break;
+      case ZWEEF: {
+        int z = (int) (this->zin_ * 10);
+        snprintf(b, sizeof(b), "IN VENSTER %d,%d S  ·  TIJD %d", z / 10, z % 10,
+                 std::max(0, (int) ceilf(60 - this->t_spel_)));
+        break;
+      }
+      case DUEL:
+        snprintf(b, sizeof(b), "LINKS %d : %d RECHTS", this->du_score_[0], this->du_score_[1]);
+        break;
+      default: {
+        if (this->wj_fase_ == 2) {
+          int z = (int) (this->wj_t_ * 10);
+          snprintf(b, sizeof(b), "ZOEKEN  ·  %d,%d S", z / 10, z % 10);
+        } else if (!std::isnan(this->wj_mid_)) {
+          snprintf(b, sizeof(b), "MIDDEN %.1f °C", this->wj_mid_);
+          komma(b);
+        } else {
+          snprintf(b, sizeof(b), "CAMERA START...");
+        }
+        break;
+      }
+    }
+    if (this->hud_tekst_ != b) {
+      this->hud_tekst_ = b;
+      zet_tekst(this->ui_.hud, b);
+    }
+  }
+  bool begin_(Pix &px) { return this->achter_.begin(px, this->spel_); }
+  void bewaar_(Pix &px) { this->achter_.bewaar(px, this->spel_); }
+  void teken_() {
+    Pix px(this->ui_.doek);
+    if (!px.ok())
+      return;
+    switch (this->spel_) {
+      case SONDE: this->teken_sonde_(px); break;
+      case KANAAL: this->teken_kanaal_(px); break;
+      case REACTOR: this->teken_reactor_(px); break;
+      case SIGNAAL: this->teken_signaal_(px); break;
+      case DOBBEL: this->teken_dobbel_(px); break;
+      case ORAKEL: this->teken_orakel_(px); break;
+      case ZWEEF: this->teken_zweef_(px); break;
+      case DUEL: this->teken_duel_(px); break;
+      default: this->teken_warmte_(px); break;
+    }
+    lv_obj_invalidate(this->ui_.doek);
+  }
+
+  // ================================================================ 4 DOBBELBAK
+  static constexpr int STRIP = 36;  // bottom strip with the 1..5 choice
+  static constexpr float ZIJDE = 54;
+  int veld_h_() const { return this->H - STRIP; }
+  void start_dobbel_() {
+    this->leg_neer_();
+    this->dob_melding_ = "";
+    this->gerold_ = false;
+  }
+  void leg_neer_() {
+    float stap = std::min(78.0f, (this->W - 40.0f) / this->n_st_);
+    float x0 = this->W / 2.0f - stap * (this->n_st_ - 1) / 2.0f;
+    for (int i = 0; i < 5; i++) {
+      Steen &s = this->st_[i];
+      s = Steen{};
+      s.x = x0 + i * stap;
+      s.y = this->veld_h_() / 2.0f;
+      s.a = rnd(-0.25f, 0.25f);
+      s.oog = 1 + rnd_int(6);
+    }
+  }
+  void werp_(float kracht) {
+    bool iets = false;
+    for (int i = 0; i < this->n_st_; i++) {
+      Steen &s = this->st_[i];
+      if (s.vast)
+        continue;
+      float a = rnd(0, 2 * PI_F), v = rnd(260, 420) * (0.7f + std::min(kracht, 1.5f));
+      s.vx = cosf(a) * v;
+      s.vy = sinf(a) * v;
+      s.va = rnd(-9, 9);
+      s.rolt = true;
+      s.wissel = 0;
+      iets = true;
+    }
+    if (iets) {
+      this->gerold_ = true;
+      this->dob_melding_ = "";
+      this->geluid.speel({{520, 25}, {0, 15}, {780, 25}});
+    }
+  }
+  void stap_dobbel_(float dt) {
+    this->klik_t_ -= dt;
+    if (this->hd_.schudt) {  // rattle in the hand
+      this->rammel_t_ -= dt;
+      for (int i = 0; i < this->n_st_; i++) {
+        Steen &s = this->st_[i];
+        if (s.vast)
+          continue;
+        s.x += rnd(-3, 3);
+        s.y += rnd(-3, 3);
+        s.a += rnd(-0.25f, 0.25f);
+        if (rnd() < dt * 12)
+          s.oog = 1 + rnd_int(6);
+      }
+      if (this->rammel_t_ <= 0) {
+        this->geluid.speel({{rnd(1100, 1700), 12}});
+        this->rammel_t_ = rnd(0.08f, 0.14f);
+      }
+    }
+    if (this->geschud_)
+      this->werp_(this->hd_.schud_kracht);
+    const float R = 30, VH = this->veld_h_();
+    bool rolt = false;
+    for (int i = 0; i < this->n_st_; i++) {
+      Steen &s = this->st_[i];
+      if (!s.rolt)
+        continue;
+      rolt = true;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.a += s.va * dt;
+      float d = 1 - 2.0f * dt;
+      s.vx *= d;
+      s.vy *= d;
+      s.va *= 1 - 2.5f * dt;
+      float v = hypotf(s.vx, s.vy);
+      if (v > 1) {  // rolling friction
+        float nv = std::max(0.0f, v - 90 * dt);
+        s.vx *= nv / v;
+        s.vy *= nv / v;
+      }
+      bool bots = false;
+      if (s.x < R) {
+        s.x = R;
+        s.vx = fabsf(s.vx) * 0.55f;
+        bots = true;
+      }
+      if (s.x > this->W - R) {
+        s.x = this->W - R;
+        s.vx = -fabsf(s.vx) * 0.55f;
+        bots = true;
+      }
+      if (s.y < R) {
+        s.y = R;
+        s.vy = fabsf(s.vy) * 0.55f;
+        bots = true;
+      }
+      if (s.y > VH - R) {
+        s.y = VH - R;
+        s.vy = -fabsf(s.vy) * 0.55f;
+        bots = true;
+      }
+      if (bots) {
+        s.va += rnd(-4, 4);
+        if (v > 90 && this->klik_t_ <= 0) {
+          this->geluid.speel({{rnd(1700, 2300), 14}});
+          this->klik_t_ = 0.05f;
+        }
+      }
+      s.wissel -= dt;
+      if (v > 50 && s.wissel <= 0) {
+        s.oog = 1 + rnd_int(6);
+        s.wissel = 0.05f + (1 - std::min(v, 400.0f) / 400) * 0.12f;
+      }
+      if (v < 20 && fabsf(s.va) < 0.6f) {
+        s.rolt = false;
+        s.vx = s.vy = s.va = 0;
+      }
+    }
+    // dice bump into each other (held dice do not move)
+    for (int i = 0; i < this->n_st_; i++)
+      for (int j = i + 1; j < this->n_st_; j++) {
+        Steen &a = this->st_[i], &b = this->st_[j];
+        float dx = b.x - a.x, dy = b.y - a.y, d = hypotf(dx, dy);
+        const float MIN = 56;
+        if (d >= MIN || d < 0.01f)
+          continue;
+        float nx = dx / d, ny = dy / d, over = MIN - d;
+        bool ma = !a.vast, mb = !b.vast;
+        if (!ma && !mb)
+          continue;
+        float wa = ma && mb ? 0.5f : (ma ? 1.0f : 0.0f), wb = 1 - wa;
+        a.x -= nx * over * wa;
+        a.y -= ny * over * wa;
+        b.x += nx * over * wb;
+        b.y += ny * over * wb;
+        float vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (vn > 0) {
+          if (ma && mb) {
+            a.vx -= vn * nx;
+            a.vy -= vn * ny;
+            b.vx += vn * nx;
+            b.vy += vn * ny;
+          } else if (ma) {
+            a.vx -= 1.6f * vn * nx;
+            a.vy -= 1.6f * vn * ny;
+          } else {
+            b.vx += 1.6f * vn * nx;
+            b.vy += 1.6f * vn * ny;
+          }
+          if (ma)
+            a.rolt = true;
+          if (mb)
+            b.rolt = true;
+        }
+      }
+    if (this->gerold_ && !rolt && !this->hd_.schudt) {
+      this->gerold_ = false;
+      this->uitslag_dobbel_();
+    }
+  }
+  void uitslag_dobbel_() {
+    int n = this->n_st_, o[5], som = 0;
+    for (int i = 0; i < n; i++) {
+      o[i] = this->st_[i].oog;
+      som += o[i];
+    }
+    std::sort(o, o + n);
+    bool gelijk = n >= 2, straat = n >= 4;
+    for (int i = 1; i < n; i++) {
+      gelijk &= o[i] == o[0];
+      straat &= o[i] == o[i - 1] + 1;
+    }
+    if (gelijk) {
+      this->dob_melding_ = "ALLEMAAL GELIJK!";
+      this->geluid.speel({{784, 80}, {988, 80}, {1175, 80}, {1568, 80}, {1976, 200}});
+    } else if (straat) {
+      this->dob_melding_ = "STRAAT!";
+      this->geluid.speel({{988, 90}, {1319, 90}, {1760, 180}});
+    } else if (n == 1 && o[0] == 6) {
+      this->dob_melding_ = "ZES!";
+      this->geluid.speel({{1319, 60}, {1760, 120}});
+    } else {
+      this->dob_melding_ = "";
+      this->geluid.speel({{1047, 50}});
+    }
+    (void) som;
+  }
+  void tik_dobbel_(int x, int y) {
+    bool rolt = false;
+    for (int i = 0; i < this->n_st_; i++)
+      rolt |= this->st_[i].rolt;
+    if (y >= this->veld_h_()) {  // choice 1..5
+      int i = this->strip_index_(x);
+      if (i >= 0 && !rolt && i + 1 != this->n_st_) {
+        this->n_st_ = i + 1;
+        nvs_schrijf("dbn", this->n_st_);
+        this->leg_neer_();
+        this->dob_melding_ = "";
+        this->klik();
+      }
+      return;
+    }
+    int best = -1;
+    float bd = 40;
+    for (int i = 0; i < this->n_st_; i++) {
+      float d = hypotf(this->st_[i].x - x, this->st_[i].y - y);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    if (best >= 0 && !this->st_[best].rolt) {
+      this->st_[best].vast = !this->st_[best].vast;
+      this->geluid.speel({{this->st_[best].vast ? 1500.0f : 1000.0f, 30}});
+    }
+  }
+  int strip_index_(int x) const {
+    const int pw = 60, gap = 10, x0 = (this->W - (5 * pw + 4 * gap)) / 2;
+    for (int i = 0; i < 5; i++)
+      if (x >= x0 + i * (pw + gap) - gap / 2 && x < x0 + i * (pw + gap) + pw + gap / 2)
+        return i;
+    return -1;
+  }
+  void teken_steen_(Pix &px, const Steen &s) {
+    static const int8_t OGEN[7][7][2] = {
+        {},
+        {{0, 0}},
+        {{-1, -1}, {1, 1}},
+        {{-1, -1}, {0, 0}, {1, 1}},
+        {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}},
+        {{-1, -1}, {1, -1}, {0, 0}, {-1, 1}, {1, 1}},
+        {{-1, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}},
+    };
+    const float h = ZIJDE / 2, rc = 9, pr = 5.2f, pp = h * 0.52f;
+    float ca = cosf(s.a), sa = sinf(s.a);
+    uint16_t lijf = k565(s.vast ? 0xE6D8FF : PE), rand = k565(s.vast ? LI : 0xC89A70), oog = k565(0x1A1020),
+             schaduw = k565(0x101018);
+    int b = (int) (h * 1.45f) + 3;
+    // shadow
+    px.schijf(s.x + 4, s.y + 5, h * 1.05f, schaduw);
+    for (int yy = -b; yy <= b; yy++) {
+      int y = (int) s.y + yy;
+      if (y < 0 || y >= px.h)
+        continue;
+      for (int xx = -b; xx <= b; xx++) {
+        int x = (int) s.x + xx;
+        if (x < 0 || x >= px.w)
+          continue;
+        float dx = x - s.x, dy = y - s.y;
+        float u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+        float qx = fabsf(u) - (h - rc), qy = fabsf(v) - (h - rc);
+        float rr;
+        if (qx <= 0 || qy <= 0)
+          rr = std::max(qx, qy) - rc;
+        else
+          rr = sqrtf(qx * qx + qy * qy) - rc;
+        if (rr > 0)
+          continue;
+        uint16_t k = rr > (s.vast ? -4.0f : -2.5f) ? rand : lijf;
+        for (int i = 0; i < s.oog; i++) {
+          float ox = OGEN[s.oog][i][0] * pp, oy = OGEN[s.oog][i][1] * pp;
+          if ((u - ox) * (u - ox) + (v - oy) * (v - oy) < pr * pr) {
+            k = (s.oog == 1) ? k565(RD) : oog;
+            break;
+          }
+        }
+        px.p[y * px.s + x] = k;
+      }
+    }
+  }
+  void teken_dobbel_(Pix &px) {
+    if (!this->begin_(px)) {
+      px.vul(k565(0x14141E));
+      int vh = this->veld_h_();
+      for (int y = 0; y < vh; y += 4)  // felt texture
+        for (int x = (y / 4) % 2 * 2; x < px.w; x += 4)
+          px.zet(x, y, k565(0x1A1A28));
+      px.blok(0, vh, px.w, 2, k565(DONKER));
+      this->bewaar_(px);
+    }
+    // choice 1..5 (pills with dots)
+    const int pw = 60, gap = 10, x0 = (px.w - (5 * pw + 4 * gap)) / 2, y0 = this->veld_h_() + 6, ph = STRIP - 10;
+    for (int i = 0; i < 5; i++) {
+      bool sel = i + 1 == this->n_st_;
+      int x = x0 + i * (pw + gap);
+      px.pil(x, y0, pw, ph, ph / 2, k565(sel ? LI : DONKER));
+      for (int d = 0; d <= i; d++)
+        px.schijf(x + pw / 2.0f + (d - i / 2.0f) * 9, y0 + ph / 2.0f, 3, k565(sel ? ZW : GRIJS));
+    }
+    // dice: rolling ones on top
+    for (int pass = 0; pass < 2; pass++)
+      for (int i = 0; i < this->n_st_; i++)
+        if (this->st_[i].rolt == (pass == 1))
+          this->teken_steen_(px, this->st_[i]);
+  }
+
+  // ================================================================ 5 ORAKEL
+  void start_orakel_() {
+    this->ork_fase_ = 0;
+    this->ork_t_ = 0;
+    for (int i = 0; i < 40; i++) {
+      this->pa_[i] = rnd(0, 2 * PI_F);
+      this->pr_[i] = rnd(40, 115);
+      this->ps_[i] = rnd(0.3f, 1.2f) * (rnd() < 0.5f ? -1 : 1);
+    }
+  }
+  void vraag_() {
+    if (this->ork_fase_ == 1)
+      return;
+    this->ork_fase_ = 1;
+    this->ork_t_ = 0;
+    this->groot_("");
+    this->geluid.speel({{523, 70}, {659, 70}, {784, 70}, {1047, 70}, {784, 70}, {1047, 120}});
+  }
+  void stap_orakel_(float dt) {
+    this->ork_t_ += dt;
+    if (this->geschud_)
+      this->vraag_();
+    float snel = this->ork_fase_ == 1 ? 5.0f : 1.0f;
+    for (int i = 0; i < 40; i++) {
+      this->pa_[i] += this->ps_[i] * dt * snel;
+      if (this->hd_.schudt)
+        this->pr_[i] = std::max(20.0f, std::min(120.0f, this->pr_[i] + rnd(-8, 8)));
+      else if (this->ork_fase_ == 1)
+        this->pr_[i] += (30 - this->pr_[i]) * dt * 1.5f;  // converge while thinking
+      else if (this->pr_[i] < 40)
+        this->pr_[i] += (rnd(60, 115) - this->pr_[i]) * dt;
+    }
+    if (this->ork_fase_ == 1 && this->ork_t_ > 1.8f) {
+      int k;
+      do
+        k = rnd_int(N_ANTWOORD);
+      while (k == this->ork_laatst_ && N_ANTWOORD > 1);
+      this->ork_laatst_ = k;
+      this->ork_fase_ = 2;
+      this->ork_t_ = 0;
+      this->groot_(ORAKEL_ANTWOORD[k]);
+      this->geluid.speel({{1568, 90}, {2093, 200}});
+    }
+  }
+  void teken_orakel_(Pix &px) {
+    if (!this->begin_(px)) {
+      px.vul(k565(ZW));
+      float cx = px.w / 2.0f, cy = px.h / 2.0f;
+      for (float r : {50.0f, 85.0f, 120.0f})
+        px.ring(cx, cy, r, 1.2f, k565(DONKER));
+      this->bewaar_(px);
+    }
+    float cx = px.w / 2.0f, cy = px.h / 2.0f, t = esphome::millis() / 1000.0f;
+    for (int i = 0; i < 40; i++) {
+      uint32_t k = i % 3 == 0 ? BL : (i % 3 == 1 ? LI : PE);
+      px.schijf(cx + cosf(this->pa_[i]) * this->pr_[i], cy + sinf(this->pa_[i]) * this->pr_[i] * 0.8f,
+                i % 4 == 0 ? 3.0f : 2.0f, k565(k));
+    }
+    float puls = 0.5f + 0.5f * sinf(t * (this->ork_fase_ == 1 ? 12 : 3));
+    uint32_t oogk = this->ork_fase_ == 2 ? GR : (this->ork_fase_ == 1 ? GE : LI);
+    px.ring(cx, cy, 20 + 4 * puls, 3, k565(oogk));
+    px.schijf(cx, cy, 8 + 2 * puls, k565(WIT));
+  }
+
+  // ================================================================ 6 ZWEEFSONDE (microphone)
+  void start_zweef_() {
+    this->zy_ = 0.1f;
+    this->zv_ = 0;
+    this->zin_ = 0;
+    this->adem_ = 0;
+    this->zf1_ = rnd(0, 2 * PI_F);
+    this->zf2_ = rnd(0, 2 * PI_F);
+    this->zc_ = 0.5f;
+    this->zh_ = 0.16f;
+    for (int i = 0; i < SPOOR; i++) {
+      this->spoor_y_[i] = this->zy_;
+      this->spoor_c_[i] = 0.5f;
+      this->spoor_h_[i] = 0.16f;
+    }
+    this->spoor_i_ = 0;
+  }
+  void stap_zweef_(float dt) {
+    float db = this->mic.niveau_db();
+    float s = std::max(0.0f, std::min(1.0f, (db - (this->ruis_db_ + 6)) / 22.0f));
+    this->adem_ += (s - this->adem_) * std::min(1.0f, dt * 10);
+    this->zv_ += (this->adem_ * 2.4f - 0.9f) * dt;
+    this->zv_ *= 1 - 1.6f * dt;
+    this->zy_ += this->zv_ * dt;
+    if (this->zy_ < 0) {
+      this->zy_ = 0;
+      this->zv_ = std::max(0.0f, this->zv_);
+    }
+    if (this->zy_ > 1) {
+      this->zy_ = 1;
+      this->zv_ = std::min(0.0f, this->zv_);
+    }
+    float t = this->t_spel_;
+    float amp = std::min(0.36f, 0.2f + t * 0.003f);
+    this->zc_ = 0.5f + amp * (0.65f * sinf(0.45f * t + this->zf1_) + 0.35f * sinf(1.3f * t + this->zf2_));
+    this->zh_ = std::max(0.07f, 0.16f - t * 0.0015f);
+    if (fabsf(this->zy_ - this->zc_) < this->zh_)
+      this->zin_ += dt;
+    this->spoor_y_[this->spoor_i_] = this->zy_;
+    this->spoor_c_[this->spoor_i_] = this->zc_;
+    this->spoor_h_[this->spoor_i_] = this->zh_;
+    this->spoor_i_ = (this->spoor_i_ + 1) % SPOOR;
+    if (t >= 60)
+      this->einde_("TIJD OM");
+  }
+  void teken_zweef_(Pix &px) {
+    px.vul(k565(ZW));
+    const int x_nu = (int) (px.w * 0.66f), my = 10, hh = px.h - 2 * my;
+    auto ypx = [&](float v) { return my + (1 - v) * hh; };
+    // history: window (lilac) and probe trace, scrolling left
+    for (int i = 0; i < SPOOR; i++) {
+      int k = (this->spoor_i_ + i) % SPOOR;
+      int x = x_nu - (SPOOR - 1 - i) * 2;
+      int y0 = (int) ypx(this->spoor_c_[k] + this->spoor_h_[k]), y1 = (int) ypx(this->spoor_c_[k] - this->spoor_h_[k]);
+      for (int y = y0; y <= y1; y++) {
+        px.zet(x, y, k565(0x3A2A4A));
+        px.zet(x + 1, y, k565(0x3A2A4A));
+      }
+      bool in = fabsf(this->spoor_y_[k] - this->spoor_c_[k]) < this->spoor_h_[k];
+      px.blok(x, (int) ypx(this->spoor_y_[k]) - 1, 2, 3, k565(in ? GR : BL));
+    }
+    // current window as LCARS brackets
+    int y0 = (int) ypx(this->zc_ + this->zh_), y1 = (int) ypx(this->zc_ - this->zh_);
+    px.pil(x_nu - 6, y0 - 4, 50, 6, 3, k565(LI));
+    px.pil(x_nu - 6, y1 - 1, 50, 6, 3, k565(LI));
+    px.blok(x_nu + 40, y0 - 4, 6, y1 - y0 + 9, k565(LI));
+    bool in = fabsf(this->zy_ - this->zc_) < this->zh_;
+    px.schijf(x_nu + 1, ypx(this->zy_), 9, k565(in ? GR : BL));
+    px.schijf(x_nu - 2, ypx(this->zy_) - 3, 3, k565(WIT));
+    // breath meter
+    int bh = (int) (hh * this->adem_);
+    px.blok(px.w - 22, my, 14, hh, k565(DONKER));
+    px.blok(px.w - 22, my + hh - bh, 14, bh, k565(GE));
+  }
+
+  // ================================================================ 7 DUEL
+  void start_duel_() {
+    this->du_score_[0] = this->du_score_[1] = 0;
+    this->du_fase_ = 0;
+    this->du_t_ = 0;
+    this->du_best_ = 0;
+    this->du_winnaar_ = -1;
+  }
+  void stap_duel_(float dt) {
+    this->du_t_ += dt;
+    switch (this->du_fase_) {
+      case 0:
+        this->groot_("KLAAR?");
+        if (this->du_t_ > 1.2f) {
+          this->du_fase_ = 1;
+          this->du_t_ = 0;
+          this->du_wacht_ = rnd(1.5f, 4.5f);
+          this->groot_("WACHT...");
+        }
+        break;
+      case 1:
+        if (this->du_t_ >= this->du_wacht_) {
+          this->du_fase_ = 2;
+          this->du_t_ = 0;
+          this->du_nu_ms_ = esphome::millis();
+          this->du_winnaar_ = -1;
+          this->groot_("NU!");
+          this->geluid.speel({{1760, 160}});
+        }
+        break;
+      case 2:
+        if (this->du_t_ > 3) {
+          this->groot_("TE LAAT. GEEN PUNT.");
+          this->du_fase_ = 3;
+          this->du_t_ = 0;
+        }
+        break;
+      default:
+        if (this->du_t_ > 1.8f) {
+          if (this->du_score_[0] >= 5 || this->du_score_[1] >= 5) {
+            this->einde_(this->du_score_[0] >= 5 ? "LINKS WINT!" : "RECHTS WINT!");
+            return;
+          }
+          this->du_fase_ = 0;
+          this->du_t_ = 0;
+        }
+        break;
+    }
+  }
+  void tik_duel_(int x) {
+    int kant = x < this->W / 2 ? 0 : 1;
+    const char *naam[2] = {"LINKS", "RECHTS"};
+    char b[64];
+    if (this->du_fase_ == 1) {  // too early
+      this->du_score_[1 - kant]++;
+      snprintf(b, sizeof(b), "%s TE VROEG!\nPUNT VOOR %s", naam[kant], naam[1 - kant]);
+      this->groot_(b);
+      this->geluid.speel({{220, 220}});
+      this->du_winnaar_ = 1 - kant;
+      this->du_fase_ = 3;
+      this->du_t_ = 0;
+    } else if (this->du_fase_ == 2) {
+      int ms = (int) (esphome::millis() - this->du_nu_ms_);
+      this->du_score_[kant]++;
+      if (this->du_best_ == 0 || ms < this->du_best_)
+        this->du_best_ = ms;
+      snprintf(b, sizeof(b), "%s: %d MS", naam[kant], ms);
+      this->groot_(b);
+      this->geluid.speel({{1319, 60}, {1760, 100}});
+      this->du_winnaar_ = kant;
+      this->du_fase_ = 3;
+      this->du_t_ = 0;
+    }
+  }
+  void teken_duel_(Pix &px) {
+    bool nu = this->du_fase_ == 2;
+    int hw = px.w / 2;
+    uint32_t kl = nu ? BL : (this->du_fase_ == 3 && this->du_winnaar_ == 0 ? 0x30306A : 0x16163A);
+    uint32_t kr = nu ? LI : (this->du_fase_ == 3 && this->du_winnaar_ == 1 ? 0x5A305A : 0x2A1430);
+    px.blok(0, 0, hw - 2, px.h, k565(kl));
+    px.blok(hw + 2, 0, px.w - hw - 2, px.h, k565(kr));
+    px.blok(hw - 2, 0, 4, px.h, k565(ZW));
+    // big scores (7-segment pills), low in each half so the text in the middle stays free
+    uint16_t aan = k565(nu ? ZW : WIT), uit = k565(nu ? meng(BL, ZW, 0.3f) : 0x202030);
+    segment_cijfer(px, hw / 2 - 26, px.h - 92, 52, 80, 10, std::min(9, this->du_score_[0]), aan,
+                   nu ? k565(meng(BL, ZW, 0.25f)) : uit);
+    segment_cijfer(px, hw + hw / 2 - 26, px.h - 92, 52, 80, 10, std::min(9, this->du_score_[1]), aan,
+                   nu ? k565(meng(LI, ZW, 0.25f)) : uit);
+  }
+
+  // ================================================================ 8 WARMTEJACHT (thermal camera)
+  void start_warmte_() {
+    this->wj_fase_ = 0;
+    this->wj_t_ = 0;
+    this->wj_raak_ = 0;
+    this->wj_piep_ = 0;
+    this->wj_melding_t_ = 0;
+  }
+  bool meet_warmte_() {
+    if (this->mlx_ == nullptr || !this->mlx_->ready())
+      return false;
+    const float *t = this->mlx_->temps();
+    float m = 0, g = 0;
+    for (int r = 10; r < 14; r++)
+      for (int c = 14; c < 18; c++)
+        m += t[r * 32 + c];
+    for (int i = 0; i < 768; i++)
+      g += t[i];
+    this->wj_mid_ = m / 16;
+    this->wj_gem_ = g / 768;
+    return true;
+  }
+  void warmte_knop_() {
+    char b[96];
+    if (this->wj_fase_ == 0) {
+      if (std::isnan(this->wj_mid_))
+        return;
+      if (this->wj_mid_ - this->wj_gem_ < 2.0f) {
+        this->groot_("TE KOUD.\nKIES IETS DAT DUIDELIJK WARMER IS DAN DE KAMER.");
+        this->wj_melding_t_ = 2.5f;
+        this->geluid.speel({{330, 150}});
+        return;
+      }
+      this->wj_doel_ = this->wj_mid_;
+      this->wj_omg_ = this->wj_gem_;
+      this->wj_fase_ = 1;
+      snprintf(b, sizeof(b), "VASTGELEGD: %.1f °C\nGEEF M.A.R.S. AAN DE ZOEKER\nEN TIK ZOEK", this->wj_doel_);
+      komma(b);
+      this->groot_(b);
+      zet_tekst(this->ui_.start_t, "ZOEK");
+      this->geluid.speel({{1047, 80}, {1568, 120}});
+    } else if (this->wj_fase_ == 1) {
+      this->wj_fase_ = 2;
+      this->wj_t_ = 0;
+      this->wj_raak_ = 0;
+      this->groot_("");
+      zet_tekst(this->ui_.start_t, "OP-\nGEVEN");
+      this->geluid.speel({{880, 80}});
+    } else {
+      this->einde_("OPGEGEVEN", false);
+    }
+  }
+  void stap_warmte_(float dt) {
+    bool ok = this->meet_warmte_();
+    if (this->wj_melding_t_ > 0) {
+      this->wj_melding_t_ -= dt;
+      if (this->wj_melding_t_ <= 0)
+        this->groot_("");
+    }
+    if (!ok) {
+      this->groot_(this->mlx_ == nullptr ? "GEEN WARMTECAMERA GEVONDEN" : "WARMTECAMERA START...");
+      return;
+    }
+    if (this->wj_fase_ != 2)
+      return;
+    this->wj_t_ += dt;
+    float bereik = std::max(2.0f, this->wj_doel_ - this->wj_omg_);
+    float afw = fabsf(this->wj_mid_ - this->wj_doel_);
+    this->wj_q_ = std::max(0.0f, std::min(1.0f, 1 - afw / bereik));
+    this->wj_piep_ -= dt;
+    if (this->wj_piep_ <= 0) {
+      this->geluid.speel({{400 + this->wj_q_ * 1400, 40}});
+      this->wj_piep_ = 1.1f - this->wj_q_ * 0.95f;
+    }
+    if (afw < std::max(0.8f, 0.15f * bereik))
+      this->wj_raak_ += dt;
+    else
+      this->wj_raak_ = 0;
+    if (this->wj_raak_ >= 1.0f) {
+      this->einde_("GEVONDEN!");
+      return;
+    }
+    if (this->wj_t_ > 180)
+      this->einde_("TIJD OM", false);
+  }
+  void teken_warmte_(Pix &px) {
+    px.vul(k565(ZW));
+    float cx = px.w / 2.0f, cy = px.h / 2.0f;
+    if (this->wj_fase_ == 0 && this->mlx_ != nullptr && this->mlx_->ready()) {
+      const int iw = 320, ih = 240, x0 = (px.w - iw) / 2, y0 = (px.h - ih) / 2;
+      float lo = this->mlx_->min_temp(), hi = std::max(lo + 5, this->mlx_->max_temp());
+      this->mlx_->render_rgb565(px.p + y0 * px.s + x0, iw, ih, px.s, lo, hi, false, true);
+      // aim mark = the 4x4 centre pixels that are measured
+      px.ring(cx, cy, 22, 2, k565(WIT));
+      px.blok((int) cx - 34, (int) cy, 10, 2, k565(WIT));
+      px.blok((int) cx + 25, (int) cy, 10, 2, k565(WIT));
+      px.blok((int) cx, (int) cy - 34, 2, 10, k565(WIT));
+      px.blok((int) cx, (int) cy + 25, 2, 10, k565(WIT));
+    } else if (this->wj_fase_ == 2) {
+      // heat meter: arc + sonar rings, colder blue .. hot red
+      float q = this->wj_q_;
+      uint32_t k = q < 0.5f ? meng(BL, GE, q * 2) : meng(GE, RD, (q - 0.5f) * 2);
+      float t = esphome::millis() / 1000.0f;
+      for (int i = 0; i < 3; i++) {
+        float f = fmodf(t * (0.6f + q * 1.6f) + i / 3.0f, 1.0f);
+        px.ring(cx, cy + 30, 20 + f * 110, 2, k565(meng(k, ZW, f)));
+      }
+      px.boog(cx, cy + 60, 150, 16, 0, PI_F, k565(DONKER));
+      px.boog(cx, cy + 60, 150, 16, PI_F * (1 - q), PI_F, k565(k));
+      px.schijf(cx, cy + 30, 14 + q * 10, k565(k));
+    }
+  }
+
+  // ================================================================ 0-3: original games (spel.h)
+  void tik_signaal_(int x, int y) {
     int best = -1;
     float bd = 1e9f;
     for (int i = 0; i < MAXSIG; i++) {
@@ -385,165 +1214,8 @@ class Box {
       this->effect_(s.x, s.y, GR);
       this->geluid.speel({{1760, 30}, {2349, 45}});
     } else {
-      this->effect_(x, y, 0x555566);
+      this->effect_(x, y, GRIJS);
     }
-  }
-
- protected:
-  static constexpr int MAXSTOR = 8, MAXSIG = 16, MAXEFF = 8, RING = 512;
-
-  Ui ui_;
-  int W = 0, H = 0;
-  int spel_ = 0;
-  Fase fase_ = KLAAR;
-  int rec_[N] = {0, 0, 0, 0};
-  uint32_t t_vorig_ = 0, t_fase_ = 0;
-  int tel_ = 4;
-  float som_r_ = 0, som_u_ = 0, nul_r_ = 0, nul_u_ = 0;
-  int n_nul_ = 0;
-  float gx_ = 0, gy_ = 0, t_spel_ = 0;
-  std::string hud_tekst_;
-  uint16_t *achter_ = nullptr;  // static background of the current game (PSRAM copy)
-  int achter_spel_ = -1;
-
-  // SONDE
-  Obj sonde_, punt_, stor_[MAXSTOR];
-  int n_stor_ = 0, punten_ = 0;
-  float tijd_over_ = 60, flits_ = 0;
-  // STROOMKANAAL
-  float cen_[RING], hw_[RING];
-  long gen_s_ = -1, mijl_ = 0;
-  float c_ = 0, cv_ = 0, d_ = 0, bx_ = 0, bvx_ = 0;
-  // REACTORBALANS
-  float p_ = 0, v_ = 0, f1_ = 0, f2_ = 0, kick_ = 0, groen_ = 0, last_ = 0, rood_piep_ = 0;
-  // SIGNAALJACHT
-  Obj sig_[MAXSIG];
-  Effect eff_[MAXEFF];
-  float spawn_ = 1;
-  int schild_ = 3;
-
-  // ---------------------------------------------------------------- common
-  std::string record_tekst_(int spel, int v) const {
-    char b[24];
-    if (spel == 1)
-      snprintf(b, sizeof(b), "%d M", v);
-    else if (spel == 2)
-      snprintf(b, sizeof(b), "%d,%d S", v / 10, v % 10);
-    else
-      snprintf(b, sizeof(b), "%d", v);
-    return b;
-  }
-  int score_() const {
-    switch (this->spel_) {
-      case 0: return this->punten_;
-      case 1: return (int) (this->d_ / 10);
-      case 2: return (int) (this->groen_ * 10);
-      default: return this->punten_;
-    }
-  }
-  void toon_geluid_() {
-    const char *t = this->geluid.aan() ? "GELUID\nAAN" : "GELUID\nSTIL";
-    zet_tekst(this->ui_.geluid_m, t);
-    zet_tekst(this->ui_.geluid_s, t);
-  }
-  void nieuw_spel_() {
-    switch (this->spel_) {
-      case 0: this->start_sonde_(); break;
-      case 1: this->start_kanaal_(); break;
-      case 2: this->start_reactor_(); break;
-      default: this->start_signaal_(); break;
-    }
-    this->t_spel_ = 0;
-    this->gx_ = this->gy_ = 0;
-  }
-  void klaar_zetten_() {
-    this->fase_ = KLAAR;
-    this->nieuw_spel_();
-    this->teken_();
-    this->hud_();
-    zet_tekst(this->ui_.titel, KORT[this->spel_]);
-    zet_tekst(this->ui_.ov_titel, NAAM[this->spel_]);
-    std::string t = std::string(UITLEG[this->spel_]) + "\n\nRECORD: " +
-                    this->record_tekst_(this->spel_, this->rec_[this->spel_]) + "  ·  TIK OP START";
-    zet_tekst(this->ui_.ov_tekst, t.c_str());
-    zichtbaar(this->ui_.ov, true);
-    zet_tekst(this->ui_.start_t, "START");
-  }
-  void einde_(const char *kop) {
-    this->fase_ = AF;
-    this->teken_();
-    this->hud_();
-    int sc = this->score_();
-    bool nieuw = sc > this->rec_[this->spel_];
-    if (nieuw) {
-      this->rec_[this->spel_] = sc;
-      nvs_schrijf(SLEUTEL[this->spel_], sc);
-    }
-    zet_tekst(this->ui_.ov_titel, kop);
-    std::string t = "SCORE: " + this->record_tekst_(this->spel_, sc) + "\n" +
-                    (nieuw ? std::string("NIEUW RECORD!")
-                           : "RECORD: " + this->record_tekst_(this->spel_, this->rec_[this->spel_])) +
-                    "\n\nSTART = NOG EEN KEER  ·  MENU = ANDER SPEL";
-    zet_tekst(this->ui_.ov_tekst, t.c_str());
-    zichtbaar(this->ui_.ov, true);
-    zet_tekst(this->ui_.start_t, "START");
-    if (nieuw)
-      this->geluid.speel({{784, 90}, {988, 90}, {1175, 90}, {1568, 220}});
-    else
-      this->geluid.speel({{660, 120}, {494, 120}, {330, 260}});
-  }
-  void hud_() {
-    char b[48];
-    switch (this->spel_) {
-      case 0:
-        snprintf(b, sizeof(b), "PUNTEN %d  ·  TIJD %d", this->punten_, (int) ceilf(this->tijd_over_));
-        break;
-      case 1:
-        snprintf(b, sizeof(b), "AFSTAND %d M", (int) (this->d_ / 10));
-        break;
-      case 2: {
-        int g = (int) (this->groen_ * 10);
-        snprintf(b, sizeof(b), "GROEN %d,%d S  ·  LAST %d %%", g / 10, g % 10, (int) (this->last_ * 100));
-        break;
-      }
-      default:
-        snprintf(b, sizeof(b), "PUNTEN %d  ·  SCHILDEN %d", this->punten_, std::max(0, this->schild_));
-        break;
-    }
-    if (this->hud_tekst_ != b) {
-      this->hud_tekst_ = b;
-      zet_tekst(this->ui_.hud, b);
-    }
-  }
-  // static background: draw once per game, then copy it in at the start of every frame
-  bool begin_(Pix &px) {
-    if (this->achter_spel_ == this->spel_ && this->achter_ != nullptr) {
-      for (int y = 0; y < px.h; y++)
-        memcpy(px.p + y * px.s, this->achter_ + y * px.w, px.w * 2);
-      return true;
-    }
-    return false;
-  }
-  void bewaar_(Pix &px) {
-    if (this->achter_ == nullptr)
-      this->achter_ = (uint16_t *) heap_caps_malloc((size_t) px.w * px.h * 2, MALLOC_CAP_SPIRAM);
-    if (this->achter_ == nullptr)
-      return;
-    for (int y = 0; y < px.h; y++)
-      memcpy(this->achter_ + y * px.w, px.p + y * px.s, px.w * 2);
-    this->achter_spel_ = this->spel_;
-  }
-  void teken_() {
-    Pix px(this->ui_.doek);
-    if (!px.ok())
-      return;
-    switch (this->spel_) {
-      case 0: this->teken_sonde_(px); break;
-      case 1: this->teken_kanaal_(px); break;
-      case 2: this->teken_reactor_(px); break;
-      default: this->teken_signaal_(px); break;
-    }
-    lv_obj_invalidate(this->ui_.doek);
   }
   static void bots_wand_(Obj &o, float e, int w, int h) {
     if (o.x < o.r) {

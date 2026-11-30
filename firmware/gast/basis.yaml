@@ -1,0 +1,162 @@
+# =====================================================================
+#  M.A.R.S. 14 - shared hardware basis for all guest programs (packages: basis: !include basis.yaml)
+#  Board, screen + touch, fonts, motion sensor, speaker + microphone (ES8311), guest mode (TERUG).
+#  Each guest adds its own esphome: name/includes, pages and extra sensors.
+# =====================================================================
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    advanced:
+      loop_task_stack_size: 16384
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO          # the IMU publishes every 20 ms: no DEBUG flood
+
+external_components:
+  - source:
+      type: local
+      path: ../esphome/components
+
+mars_gast:
+  id: gast
+  rol: gast
+
+i2c:
+  - id: i2c_bus
+    sda: GPIO8
+    scl: GPIO7
+    frequency: 400kHz
+
+pca9554:
+  - id: exio
+    address: 0x20
+    i2c_id: i2c_bus
+
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: backlight_pwm
+    frequency: 2000Hz
+  # NS4150B speaker amplifier (PA_CTRL = TCA9554 EXIO7, 10k pull-down = off): on = sound
+  - platform: gpio
+    id: pa
+    pin:
+      pca9554: exio
+      number: 7
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    id: backlight
+    restore_mode: ALWAYS_ON
+    gamma_correct: 1
+    default_transition_length: 0s
+
+# ---- motion sensor (QMI8658, 0x6B) ----
+motion:
+  - platform: qmi8658
+    id: imu
+    i2c_id: i2c_bus
+    update_interval: 20ms
+    accelerometer_range: 2G
+
+sensor:
+  - {platform: motion, type: acceleration_x, id: imu_ax, motion_id: imu}
+  - {platform: motion, type: acceleration_y, id: imu_ay, motion_id: imu}
+  - {platform: motion, type: acceleration_z, id: imu_az, motion_id: imu}
+  - {platform: motion, type: gyroscope_x, id: imu_gx, motion_id: imu}
+  - {platform: motion, type: gyroscope_y, id: imu_gy, motion_id: imu}
+  - {platform: motion, type: gyroscope_z, id: imu_gz, motion_id: imu}
+
+# ---- sound: ES8311 codec, speaker + analog microphone on one I2S bus (never both at once: gast.h) ----
+i2s_audio:
+  - id: i2s_bus
+    i2s_lrclk_pin: GPIO15
+    i2s_bclk_pin: GPIO13
+    i2s_mclk_pin: GPIO12
+
+audio_dac:
+  - platform: es8311
+    id: codec
+    i2c_id: i2c_bus
+    use_microphone: false        # false = the ANALOG microphone of this board
+    mic_gain: 42DB
+    sample_rate: 48000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_bus
+    dac_type: external
+    i2s_dout_pin: GPIO16
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: stereo
+    audio_dac: codec
+    timeout: never
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_bus
+    adc_type: external
+    i2s_din_pin: GPIO14
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: stereo
+
+# ---- screen + touch (as M.A.R.S.) ----
+spi:
+  id: display_spi
+  clk_pin: GPIO5
+  mosi_pin: GPIO1
+  miso_pin: GPIO2
+
+display:
+  - platform: mipi_spi
+    id: scherm
+    model: ST7796
+    spi_id: display_spi
+    dc_pin: GPIO3
+    reset_pin:
+      pca9554: exio
+      number: 1
+    spi_mode: MODE1
+    color_order: BGR
+    invert_colors: true
+    pixel_mode: 16bit
+    data_rate: 40MHz
+    auto_clear_enabled: false
+    update_interval: never
+
+touchscreen:
+  - platform: ft63x6
+    id: touch
+    i2c_id: i2c_bus
+    display: scherm
+
+font:
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f15
+    size: 15
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f24
+    size: 24
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f44
+    size: 44
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
