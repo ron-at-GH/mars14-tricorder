@@ -601,7 +601,7 @@ class Box {
   }
   void stap_sonde_(float dt) {
     Obj &b = this->sonde_;
-    const float K = 650;  // px/s² per g of tilt
+    const float K = 650 * std::min(1.8f, 1 + 0.04f * this->punten_);  // px/s² per g, more grip as the score grows
     b.vx += this->gx_ * K * dt;
     b.vy += this->gy_ * K * dt;
     float dmp = 1 - 0.8f * dt;
@@ -705,7 +705,7 @@ class Box {
     float v = std::min(210.0f, 55.0f + this->d_ / 30.0f);  // px/s
     this->d_ += v * dt;
     this->gen_tot_((long) this->d_ + this->H + 2);
-    float doel = this->gx_ * 750.0f;
+    float doel = this->gx_ * 750.0f * std::min(1.8f, 1 + this->d_ / 4000.0f);  // more grip as it gets faster
     this->bvx_ += (doel - this->bvx_) * std::min(1.0f, dt * 10.0f);
     this->bx_ += this->bvx_ * dt;
     const float R = 8;
@@ -772,7 +772,7 @@ class Box {
       this->kick_ += (rnd() < 0.5f ? -1 : 1) * A * 1.6f;
     this->kick_ *= (1 - 1.5f * dt);
     float drift = A * (0.6f * sinf(0.9f * t + this->f1_) + 0.4f * sinf(2.3f * t + this->f2_)) + this->kick_;
-    this->v_ += (drift + this->gx_ * 4.0f) * dt;
+    this->v_ += (drift + this->gx_ * 4.0f * std::min(2.0f, 1 + t / 60)) * dt;  // more grip as the drift grows
     this->v_ *= (1 - 1.2f * dt);
     this->p_ += this->v_ * dt;
     if (this->p_ > 1) {
