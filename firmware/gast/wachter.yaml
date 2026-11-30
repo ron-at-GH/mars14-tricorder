@@ -1,0 +1,461 @@
+# =====================================================================
+#  M.A.R.S. 14 - GAST 3: WACHTER (guard)
+#  Laser beam as trip wire (ALARM or TELLER = visitor counter), movement (IMU), heat (thermal camera).
+#  Events with time in a list and in /sd/MARS14/WACHTER.CSV. Disarm with a 4-digit PIN (default 1414).
+#  Logic + drawing: wachter.h; hardware: basis.yaml. Settings: own NVS namespace "mars_wachter".
+#
+#  Build:  esphome compile wachter.yaml
+#  File:   .esphome/build/mars-wachter/build/firmware.ota.bin  ->  /APPS/WACHTER.BIN
+# =====================================================================
+packages:
+  basis: !include basis.yaml
+
+esphome:
+  name: mars-wachter
+  friendly_name: M.A.R.S. 14 wachter
+  includes: [gast.h, wachter.h]
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            wachter::Ui u;
+            u.m_laser = (lv_obj_t *) id(m_laser_t);
+            u.m_bew = (lv_obj_t *) id(m_bew_t);
+            u.m_warmte = (lv_obj_t *) id(m_warmte_t);
+            u.m_geluid = (lv_obj_t *) id(m_geluid_t);
+            u.m_info = (lv_obj_t *) id(m_info);
+            u.a_doek = (lv_obj_t *) id(a_doek);
+            u.a_titel = (lv_obj_t *) id(a_titel);
+            u.a_status = (lv_obj_t *) id(a_status);
+            u.a_rij[0] = (lv_obj_t *) id(a_r0);
+            u.a_rij[1] = (lv_obj_t *) id(a_r1);
+            u.a_rij[2] = (lv_obj_t *) id(a_r2);
+            u.a_waarde[0] = (lv_obj_t *) id(a_w0);
+            u.a_waarde[1] = (lv_obj_t *) id(a_w1);
+            u.a_waarde[2] = (lv_obj_t *) id(a_w2);
+            u.log[0] = (lv_obj_t *) id(l0);
+            u.log[1] = (lv_obj_t *) id(l1);
+            u.log[2] = (lv_obj_t *) id(l2);
+            u.log[3] = (lv_obj_t *) id(l3);
+            u.log[4] = (lv_obj_t *) id(l4);
+            u.log[5] = (lv_obj_t *) id(l5);
+            u.log[6] = (lv_obj_t *) id(l6);
+            u.log[7] = (lv_obj_t *) id(l7);
+            u.log[8] = (lv_obj_t *) id(l8);
+            u.log[9] = (lv_obj_t *) id(l9);
+            u.log_info = (lv_obj_t *) id(l_info);
+            u.pin_ov = (lv_obj_t *) id(pin_ov);
+            u.pin_titel = (lv_obj_t *) id(pin_titel);
+            u.pin_code = (lv_obj_t *) id(pin_code);
+            wachter::w().koppel(u, id(rtc), id(laser), id(mlx), id(backlight), id(kaart), id(spk), id(pa));
+
+mars_sd:
+  id: kaart
+
+time:
+  - platform: pcf85063
+    id: rtc
+    i2c_id: i2c_bus
+    timezone: Europe/Amsterdam
+
+# laser (as M.A.R.S., calibrated 28-11 from the front) and thermal camera
+vl53l1x:
+  id: laser
+  i2c_id: i2c_bus
+  address: 0x29
+  distance_mode: long
+  timing_budget: 50
+  inter_measurement: 60
+  scale: 1.0375
+  offset: 20.4
+
+mlx90640:
+  id: mlx
+  i2c_id: i2c_bus
+  address: 0x33
+  refresh_rate: 4Hz
+  emissivity: 0.95
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          wachter::w().stap(id(imu_ax).state, id(imu_ay).state, id(imu_az).state,
+                            id(imu_gx).state, id(imu_gy).state, id(imu_gz).state);
+
+lvgl:
+  id: lv
+  displays: [scherm]
+  touchscreens: [touch]
+  rotation: 90
+  buffer_size: 25%
+  default_font: f15
+  bg_color: 0x000000
+  theme:
+    obj: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    button: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    label: {pad_all: 0}
+  # PIN pad above every page
+  top_layer:
+    widgets:
+      - obj:
+          id: pin_ov
+          hidden: true
+          x: 0
+          y: 0
+          width: 480
+          height: 320
+          bg_color: 0x000000
+          bg_opa: 96%
+          radius: 0
+          scrollable: false
+          widgets:
+            - label: {id: pin_titel, text: "", text_font: f24, text_color: 0xCC99CC, align: TOP_MID, y: 14}
+            - label: {id: pin_code, text: "_ _ _ _", text_font: f44, text_color: 0xFFFFFF, align: TOP_MID, y: 46}
+            - button:
+                x: 392
+                y: 8
+                width: 80
+                height: 40
+                radius: 20
+                bg_color: 0x555566
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "SLUIT", text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_dicht();
+            - button:
+                x: 105
+                y: 110
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "1", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(1);
+            - button:
+                x: 197
+                y: 110
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "2", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(2);
+            - button:
+                x: 289
+                y: 110
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "3", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(3);
+            - button:
+                x: 105
+                y: 162
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "4", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(4);
+            - button:
+                x: 197
+                y: 162
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "5", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(5);
+            - button:
+                x: 289
+                y: 162
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "6", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(6);
+            - button:
+                x: 105
+                y: 214
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "7", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(7);
+            - button:
+                x: 197
+                y: 214
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "8", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(8);
+            - button:
+                x: 289
+                y: 214
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "9", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(9);
+            - button:
+                x: 105
+                y: 266
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0xCC6666
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "<", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(-1);
+            - button:
+                x: 197
+                y: 266
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x9999FF
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "0", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wachter::w().pin_toets(0);
+            - button:
+                x: 289
+                y: 266
+                width: 86
+                height: 48
+                radius: 24
+                bg_color: 0x66CC66
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "OK", text_font: f24, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - if:
+                      condition:
+                        lambda: return wachter::w().pin_toets(-2);
+                      then:
+                        - lvgl.page.show: p_menu
+  pages:
+    # ================================================================ MENU
+    - id: p_menu
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC6666, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "WACHTER", text_font: f44, text_color: 0xCC6666, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 80
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "LOGBOEK", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_log
+        - button:
+            x: 0
+            y: 146
+            width: 74
+            height: 80
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "PIN\nWIJZIGEN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wachter::w().pin_open(true);
+        - button:
+            x: 0
+            y: 230
+            width: 74
+            height: 90
+            radius: 0
+            bg_color: 0xCC6666
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TERUG\nNAAR\nM.A.R.S.", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: id(gast)->terug_naar_mars();
+        - button:
+            x: 86
+            y: 66
+            width: 390
+            height: 38
+            radius: 19
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: m_laser_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wachter::w().wissel_laser();
+        - button:
+            x: 86
+            y: 108
+            width: 390
+            height: 38
+            radius: 19
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: m_bew_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wachter::w().wissel_bew();
+        - button:
+            x: 86
+            y: 150
+            width: 390
+            height: 38
+            radius: 19
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: m_warmte_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wachter::w().wissel_warmte();
+        - button:
+            x: 86
+            y: 192
+            width: 390
+            height: 38
+            radius: 19
+            bg_color: 0xFFCC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: m_geluid_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wachter::w().wissel_geluid();
+        - button:
+            x: 86
+            y: 238
+            width: 390
+            height: 46
+            radius: 23
+            bg_color: 0x66CC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "INSCHAKELEN", text_font: f24, text_color: 0x000000, align: CENTER}
+            on_click:
+              - if:
+                  condition:
+                    lambda: return wachter::w().inschakelen();
+                  then:
+                    - lvgl.page.show: p_actief
+        - label: {id: m_info, text: "LASER: RICHT HEM OVER EEN DOORGANG.  PIN STANDAARD 1414.", text_color: 0xCC99CC, long_mode: WRAP, width: 390, x: 86, y: 292}
+
+    # ================================================================ ARMED
+    - id: p_actief
+      bg_color: 0x000000
+      scrollable: false
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC6666, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {id: a_titel, text: "WACHTER", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 120
+            radius: 0
+            bg_color: 0xCC6666
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "ONT-\nGREN-\nDELEN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wachter::w().pin_open(false);
+        - obj: {x: 0, y: 186, width: 74, height: 134, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - canvas: {id: a_doek, x: 80, y: 62, width: 396, height: 184}
+        - label: {id: a_r0, text: "", text_color: 0x000000, x: 92, y: 70}
+        - label: {id: a_w0, text: "", text_color: 0x000000, x: 92, y: 92}
+        - label: {id: a_r1, text: "", text_color: 0x000000, x: 92, y: 134}
+        - label: {id: a_w1, text: "", text_color: 0x000000, x: 92, y: 156}
+        - label: {id: a_r2, text: "", text_color: 0x000000, x: 92, y: 198}
+        - label: {id: a_w2, text: "", text_color: 0x000000, x: 92, y: 220}
+        - label: {id: a_status, text: "", text_font: f24, text_color: 0xFFFFFF, long_mode: WRAP, width: 396, x: 80, y: 254}
+
+    # ================================================================ LOGBOEK
+    - id: p_log
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wachter::w().log_toon();
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0x9999FF, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "LOGBOEK", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - obj: {x: 0, y: 62, width: 74, height: 168, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - button:
+            x: 0
+            y: 234
+            width: 74
+            height: 86
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "MENU", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_menu
+        - label: {id: l0, text: "", text_color: 0xFFFFFF, x: 88, y: 66}
+        - label: {id: l1, text: "", text_color: 0xCCCCCC, x: 88, y: 88}
+        - label: {id: l2, text: "", text_color: 0xCCCCCC, x: 88, y: 110}
+        - label: {id: l3, text: "", text_color: 0xCCCCCC, x: 88, y: 132}
+        - label: {id: l4, text: "", text_color: 0xCCCCCC, x: 88, y: 154}
+        - label: {id: l5, text: "", text_color: 0xCCCCCC, x: 88, y: 176}
+        - label: {id: l6, text: "", text_color: 0xCCCCCC, x: 88, y: 198}
+        - label: {id: l7, text: "", text_color: 0xCCCCCC, x: 88, y: 220}
+        - label: {id: l8, text: "", text_color: 0xCCCCCC, x: 88, y: 242}
+        - label: {id: l9, text: "", text_color: 0xCCCCCC, x: 88, y: 264}
+        - label: {id: l_info, text: "", text_color: 0xCC99CC, x: 88, y: 296}
