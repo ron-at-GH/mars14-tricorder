@@ -1,0 +1,399 @@
+# =====================================================================
+#  M.A.R.S. 14 - SPELLETJESBOX (guest program, guest mode step 2)
+#  Four own games: SONDE, STROOMKANAAL, REACTORBALANS (tilt, QMI8658) and SIGNAALJACHT (touch).
+#  Game logic + drawing: spel.h (one LVGL canvas, buffer in PSRAM). Sound can be muted (GELUID AAN/STIL).
+#  Records + sound setting: own NVS namespace "mars_spel" (no ESPHome preferences: M.A.R.S. shares the NVS).
+#  Started from M.A.R.S.: INSTELLINGEN > SOFTWARE. TERUG NAAR M.A.R.S. selects the home slot and restarts;
+#  a reset / power cycle also returns to M.A.R.S. (the guest never confirms itself to the bootloader).
+#
+#  Build:  esphome compile spelbox.yaml   (ESPHome 2026.10.2, the same version as M.A.R.S.)
+#  File:   .esphome/build/mars-spel/build/firmware.ota.bin  ->  /APPS/SPEL.BIN
+# =====================================================================
+esphome:
+  name: mars-spel
+  friendly_name: M.A.R.S. 14 spelletjesbox
+  includes: [spel.h]
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            spel::Ui u;
+            u.doek = (lv_obj_t *) id(sp_doek);
+            u.hud = (lv_obj_t *) id(sp_hud);
+            u.titel = (lv_obj_t *) id(sp_titel);
+            u.ov = (lv_obj_t *) id(sp_ov);
+            u.ov_titel = (lv_obj_t *) id(sp_ov_titel);
+            u.ov_tekst = (lv_obj_t *) id(sp_ov_tekst);
+            u.start_t = (lv_obj_t *) id(sp_start_t);
+            u.geluid_m = (lv_obj_t *) id(mn_geluid_t);
+            u.geluid_s = (lv_obj_t *) id(sp_geluid_t);
+            u.rec[0] = (lv_obj_t *) id(mn_rec0);
+            u.rec[1] = (lv_obj_t *) id(mn_rec1);
+            u.rec[2] = (lv_obj_t *) id(mn_rec2);
+            u.rec[3] = (lv_obj_t *) id(mn_rec3);
+            spel::box().koppel(u, id(spk), id(pa));
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO          # the IMU publishes every 20 ms: no DEBUG flood
+
+external_components:
+  - source:
+      type: local
+      path: ../esphome/components
+    components: [mars_gast]
+
+mars_gast:
+  id: gast
+  rol: gast
+
+i2c:
+  - id: i2c_bus
+    sda: GPIO8
+    scl: GPIO7
+    frequency: 400kHz
+
+pca9554:
+  - id: exio
+    address: 0x20
+    i2c_id: i2c_bus
+
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: backlight_pwm
+    frequency: 2000Hz
+  # NS4150B speaker amplifier (PA_CTRL = TCA9554 EXIO7, 10k pull-down = off): on = sound
+  - platform: gpio
+    id: pa
+    pin:
+      pca9554: exio
+      number: 7
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    id: backlight
+    restore_mode: ALWAYS_ON
+    gamma_correct: 1
+
+# ---- motion sensor (QMI8658, 0x6B) for the tilt games ----
+motion:
+  - platform: qmi8658
+    id: imu
+    i2c_id: i2c_bus
+    update_interval: 20ms
+    accelerometer_range: 2G
+
+sensor:
+  - {platform: motion, type: acceleration_x, id: imu_ax, motion_id: imu}
+  - {platform: motion, type: acceleration_y, id: imu_ay, motion_id: imu}
+  - {platform: motion, type: acceleration_z, id: imu_az, motion_id: imu}
+
+# ---- sound: ES8311 codec + speaker only (no microphone); the speaker keeps running, PA switches sound ----
+i2s_audio:
+  - id: i2s_bus
+    i2s_lrclk_pin: GPIO15
+    i2s_bclk_pin: GPIO13
+    i2s_mclk_pin: GPIO12
+
+audio_dac:
+  - platform: es8311
+    id: codec
+    i2c_id: i2c_bus
+    use_microphone: false
+    sample_rate: 48000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_bus
+    dac_type: external
+    i2s_dout_pin: GPIO16
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: stereo
+    audio_dac: codec
+    timeout: never
+
+# ---- screen + touch (as M.A.R.S. / programma B) ----
+spi:
+  id: display_spi
+  clk_pin: GPIO5
+  mosi_pin: GPIO1
+  miso_pin: GPIO2
+
+display:
+  - platform: mipi_spi
+    id: scherm
+    model: ST7796
+    spi_id: display_spi
+    dc_pin: GPIO3
+    reset_pin:
+      pca9554: exio
+      number: 1
+    spi_mode: MODE1
+    color_order: BGR
+    invert_colors: true
+    pixel_mode: 16bit
+    data_rate: 40MHz
+    auto_clear_enabled: false
+    update_interval: never
+
+touchscreen:
+  - platform: ft63x6
+    id: touch
+    i2c_id: i2c_bus
+    display: scherm
+
+font:
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f15
+    size: 15
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f24
+    size: 24
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f44
+    size: 44
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+
+interval:
+  # game loop: physics + drawing (only while the game page is open)
+  - interval: 30ms
+    then:
+      - lambda: spel::box().stap(id(imu_ax).state, id(imu_ay).state, id(imu_az).state);
+  # guest-mode status line (e.g. while switching back to M.A.R.S.)
+  - interval: 500ms
+    then:
+      - lambda: |-
+          lv_label_set_text((lv_obj_t *) id(mn_st), id(gast)->melding().c_str());
+
+lvgl:
+  id: lv
+  displays: [scherm]
+  touchscreens: [touch]
+  rotation: 90
+  buffer_size: 25%
+  default_font: f15
+  bg_color: 0x000000
+  theme:
+    obj: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    button: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    label: {pad_all: 0}
+  pages:
+    # ================================================================ MENU
+    - id: p_menu
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: spel::box().menu_toon();
+      widgets:
+        # LCARS elbow + top bar (lilac/blue: a guest, not M.A.R.S. orange)
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC99CC, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "SPELLETJESBOX", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        # side column: GELUID + decoration
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 90
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: mn_geluid_t, text: "GELUID\nAAN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: spel::box().wissel_geluid();
+        - obj: {x: 0, y: 156, width: 74, height: 80, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 240, width: 74, height: 80, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        # the four games
+        - button:
+            x: 86
+            y: 66
+            width: 190
+            height: 86
+            radius: 22
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "SONDE", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 8}
+              - label: {id: mn_rec0, text: "RECORD 0", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -8}
+              - label: {text: "KANTELEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -8}
+            on_click:
+              - lambda: spel::box().kies(0);
+              - lvgl.page.show: p_spel
+        - button:
+            x: 286
+            y: 66
+            width: 190
+            height: 86
+            radius: 22
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "STROOMKANAAL", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 8}
+              - label: {id: mn_rec1, text: "RECORD 0", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -8}
+              - label: {text: "KANTELEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -8}
+            on_click:
+              - lambda: spel::box().kies(1);
+              - lvgl.page.show: p_spel
+        - button:
+            x: 86
+            y: 160
+            width: 190
+            height: 86
+            radius: 22
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "REACTORBALANS", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 8}
+              - label: {id: mn_rec2, text: "RECORD 0", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -8}
+              - label: {text: "KANTELEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -8}
+            on_click:
+              - lambda: spel::box().kies(2);
+              - lvgl.page.show: p_spel
+        - button:
+            x: 286
+            y: 160
+            width: 190
+            height: 86
+            radius: 22
+            bg_color: 0x9999CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "SIGNAALJACHT", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 8}
+              - label: {id: mn_rec3, text: "RECORD 0", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -8}
+              - label: {text: "AANRAKEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -8}
+            on_click:
+              - lambda: spel::box().kies(3);
+              - lvgl.page.show: p_spel
+        - button:
+            x: 86
+            y: 254
+            width: 390
+            height: 46
+            radius: 23
+            bg_color: 0xCC6666
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TERUG NAAR M.A.R.S.", text_font: f24, text_color: 0x000000, align: CENTER}
+            on_click:
+              - lambda: id(gast)->terug_naar_mars();
+        - label: {id: mn_st, text: "", text_color: 0xFF9900, x: 90, y: 302}
+
+    # ================================================================ GAME (one page for all four)
+    - id: p_spel
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: spel::box().pagina_open();
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC99CC, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {id: sp_titel, text: "SONDE", text_font: f24, text_color: 0xCC99CC, x: 128, y: 22}
+        - label: {id: sp_hud, text: "", text_font: f24, text_color: 0xFFCC99, align: TOP_RIGHT, x: -6, y: 22}
+        # side column: START/STOP, GELUID, MENU
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 90
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: sp_start_t, text: "START", text_font: f24, text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: spel::box().start_knop();
+        - button:
+            x: 0
+            y: 156
+            width: 74
+            height: 80
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: sp_geluid_t, text: "GELUID\nAAN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: spel::box().wissel_geluid();
+        - button:
+            x: 0
+            y: 240
+            width: 74
+            height: 80
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "MENU", text_font: f24, text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: spel::box().klik();
+              - lvgl.page.show: p_menu
+        # playing field (RGB565 canvas, buffer in PSRAM); touch = SIGNAALJACHT
+        - canvas:
+            id: sp_doek
+            x: 80
+            y: 62
+            width: 396
+            height: 254
+            clickable: true
+            on_press:
+              - lambda: |-
+                  lv_point_t p;
+                  lv_indev_get_point(lv_indev_active(), &p);
+                  lv_area_t a;
+                  lv_obj_get_coords((lv_obj_t *) id(sp_doek), &a);
+                  spel::box().tik(p.x - a.x1, p.y - a.y1);
+        # overlay: explanation / countdown / result
+        - obj:
+            id: sp_ov
+            x: 96
+            y: 76
+            width: 364
+            height: 226
+            bg_color: 0x000000
+            bg_opa: 88%
+            border_width: 3
+            border_color: 0xCC99CC
+            radius: 18
+            clickable: false
+            scrollable: false
+            widgets:
+              - label: {id: sp_ov_titel, text: "", text_font: f44, text_color: 0xCC99CC, align: TOP_MID, y: 6}
+              - label:
+                  id: sp_ov_tekst
+                  text: ""
+                  text_color: 0xFFFFFF
+                  text_align: CENTER
+                  long_mode: WRAP
+                  width: 336
+                  align: TOP_MID
+                  y: 62
