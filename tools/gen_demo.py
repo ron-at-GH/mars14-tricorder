@@ -2917,7 +2917,7 @@ def _knoppen(widgets):
                 continue
             if soort == "button":
                 teksten = [k["label"]["text"] for k in d.get("widgets", []) if "label" in k and k["label"]["text"]]
-                acties = [a for a in (d.get("on_click") or []) if a is not PIEP]   # the key click is no function
+                acties = [a for a in (d.get("on_click") or d.get("on_press") or []) if a is not PIEP]   # the key click is no function
                 uit.append((" ".join(t.replace("\n", "") for t in teksten).strip(), acties))
             uit += _knoppen(d.get("widgets", []))
     return uit
@@ -3295,7 +3295,7 @@ def _web_widgets(ws):
                 o["pts"] = [[p["x"], p["y"]] for p in d.get("points", [])]
             if isinstance(d.get("pressed"), dict) and "bg_color" in d["pressed"]:
                 o["pb"] = _web_kleur(d["pressed"]["bg_color"])
-            naar, eigen = _web_acties(d.get("on_click"))
+            naar, eigen = _web_acties(d.get("on_click") or d.get("on_press"))
             if naar:
                 o["nav"] = naar
             if eigen or d.get("on_press") or d.get("on_value"):
