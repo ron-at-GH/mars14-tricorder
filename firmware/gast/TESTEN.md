@@ -53,30 +53,7 @@ niet `firmware.factory.bin` (die wordt geweigerd).
 
 ---
 
-# Stap 2: SPELLETJESBOX (`spelbox.yaml` → `/APPS/SPEL.BIN`)
+# Stap 2: vier gastprogramma's
 
-Vier eigen spelletjes in lila/blauwe LCARS-stijl, met keuzemenu:
-
-| Spel | Bediening | Doel | Score |
-|---|---|---|---|
-| **SONDE** | kantelen | rol de sonde naar de oplichtende meetpunten, ontwijk de rode storingen (botsing = −5 s) | meetpunten in 60 s |
-| **STROOMKANAAL** | kantelen (links/rechts) | blijf in het kronkelende kanaal, dat smaller en sneller wordt | afstand in m |
-| **REACTORBALANS** | kantelen (links/rechts) | houd de drijvende naald in het groene veld; in het rode veld loopt de LAST op, vol = NOODSTOP | seconden in het groen |
-| **SIGNAALJACHT** | aanraken | tik de rode signalen weg voordat ze de kern raken (3 schilden) | weggetikte signalen |
-
-- **START**: aftellen 3-2-1. Bij de kantelspellen telt de houding tijdens het aftellen als "recht": houd
-  M.A.R.S. zoals je wilt spelen. Tijdens het spel heet de knop **STOP** (terug naar het beginscherm).
-- **GELUID AAN / STIL** (menu en spel): piepjes aan of uit; wordt onthouden.
-- **MENU**: ander spel kiezen. Records staan in het menu en worden onthouden (eigen NVS-namespace
-  `mars_spel`, los van de M.A.R.S.-instellingen).
-- **TERUG NAAR M.A.R.S.** (menu): zoals bij programma B.
-
-Bouwen en uploaden (PowerShell, in `firmware\gast`):
-
-```powershell
-$env:ESPHOME_ESP_IDF_PREFIX='D:\esphome\idf'; $env:PYTHONIOENCODING='utf-8'; & "$env:LOCALAPPDATA\esphome-venv\Scripts\python.exe" -m esphome compile spelbox.yaml
-```
-
-```powershell
-curl.exe -H "Content-Type: application/octet-stream" --data-binary "@.esphome\build\mars-spel\build\firmware.ota.bin" "http://192.168.2.37/sd/app?f=SPEL.BIN"
-```
+Spelletjesbox, wachtpost, wachter en lab: zie **[GASTEN.md](GASTEN.md)** (wat ze doen, bediening, bouwen
+met `bouw.ps1`). In M.A.R.S. staan ze sinds 30-11 als gekleurde tegels onder **HOOFDMENU › GASTEN**.
