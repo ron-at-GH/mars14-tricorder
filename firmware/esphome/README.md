@@ -30,7 +30,29 @@ Without the private `tools/ha_entiteiten.py` the generator uses the made-up enti
 | `vl53l1x` | Laser ToF: distance mode and timing budget on the fly, region of interest (narrow / wide beam), signal threshold, ambient light, glitch recovery, soft reset at start-up, two-point calibration (`scale`, `offset`). |
 | `qmc5883p` | Compass (ESPHome only ships the QMC5883L): on-device hard/soft-iron calibration over the six sides (motion sensor), configurable mounting axes (`forward`, `up`) and tilt compensation with the IMU. |
 | `mars_audio` | ES8311 microphone and speaker: recorder, tone generator, spectrum analyser, sound level, tuner, internet radio, siren. |
-| `mars_files` | File page for the micro-SD at `http://<device>/sd` (list, download, delete). |
+| `mars_files` | File page for the micro-SD at `http://<device>/sd` (list, download, delete; upload programs for the guest mode into `/APPS`). |
+| `mars_gast` | Guest mode: start another program from the micro-SD and come back (see below). |
+
+## Guest mode (SOFTWARE)
+
+The 16 MB flash has two OTA app slots of 7.75 MB (`app0` at 0x10000, `app1` at 0x7D0000; M.A.R.S. itself is ~2.1 MB).
+The slot M.A.R.S. runs from is *home*, the other one is the *guest slot*.
+
+- **INSTELLINGEN > SOFTWARE** lists `/APPS/*.BIN` on the micro-SD (8.3 names: the card is mounted without long file names).
+  Pick one and press START: when exactly that build (ELF sha256 in the app descriptor) is not yet in the guest slot,
+  it is written there with `esp_ota_begin/write/end` (progress bar), then `esp_ota_set_boot_partition` and a restart.
+  When it is already there, the restart is immediate.
+- A guest program built with ESPHome adds `mars_gast: {rol: gast}` and calls `id(gast)->terug_naar_mars()` from a button:
+  that only selects the home slot again and restarts. Settings of M.A.R.S. (NVS) are untouched; M.A.R.S. comes back on
+  the SOFTWARE page.
+- Safety net: the guest never confirms itself to the bootloader (app rollback, `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`),
+  so any reset, crash or power cycle in the guest rolls back to M.A.R.S. USB flashing always works.
+- An ordinary ESPHome OTA update of M.A.R.S. also lands in the free slot; M.A.R.S. then runs from there and the old slot
+  becomes the guest slot. Because the check is on the build itself, a guest is simply written again next time.
+- Programs onto the card: `http://<device>/sd` > UPLOADEN (or the card in a PC). Use `firmware.ota.bin` from the build,
+  **not** `firmware.factory.bin` (refused: it starts with the bootloader). Guests should be built with the same ESPHome /
+  ESP-IDF version (they share the NVS partition).
+- Test guest: [`../gast/programma-b.yaml`](../gast/programma-b.yaml) ("Hallo, ik ben programma B" + TERUG).
 
 ## Wi-Fi and Home Assistant
 

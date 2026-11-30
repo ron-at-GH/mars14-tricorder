@@ -1,0 +1,211 @@
+# =====================================================================
+#  M.A.R.S. 14 - test guest program "PROGRAMMA B" (guest mode, step 1)
+#  Same board (Waveshare ESP32-S3-Touch-LCD-3.5). Built as an ordinary ESPHome project; the
+#  .ota.bin goes into /APPS on the micro-SD and is started from M.A.R.S.: INSTELLINGEN > SOFTWARE.
+#  TERUG NAAR M.A.R.S. only selects the home slot again and restarts (nothing is flashed).
+#  The guest never confirms itself to the bootloader, so a reset / power cycle also returns to M.A.R.S.
+#
+#  Build:  esphome compile programma-b.yaml
+#  File:   .esphome/build/mars-gast-b/build/firmware.ota.bin  ->  /APPS/PROGB.BIN
+# =====================================================================
+esphome:
+  name: mars-gast-b
+  friendly_name: M.A.R.S. 14 gast B
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+external_components:
+  - source:
+      type: local
+      path: ../esphome/components
+    components: [mars_gast]
+
+mars_gast:
+  id: gast
+  rol: gast
+
+i2c:
+  - id: i2c_bus
+    sda: GPIO8
+    scl: GPIO7
+    frequency: 400kHz
+
+pca9554:
+  - id: exio
+    address: 0x20
+    i2c_id: i2c_bus
+
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: backlight_pwm
+    frequency: 2000Hz
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    id: backlight
+    restore_mode: ALWAYS_ON
+    gamma_correct: 1
+
+spi:
+  id: display_spi
+  clk_pin: GPIO5
+  mosi_pin: GPIO1
+  miso_pin: GPIO2
+
+display:
+  - platform: mipi_spi
+    id: scherm
+    model: ST7796
+    spi_id: display_spi
+    dc_pin: GPIO3
+    reset_pin:
+      pca9554: exio
+      number: 1
+    spi_mode: MODE1
+    color_order: BGR
+    invert_colors: true
+    pixel_mode: 16bit
+    data_rate: 40MHz
+    auto_clear_enabled: false
+    update_interval: never
+
+touchscreen:
+  - platform: ft63x6
+    id: touch
+    i2c_id: i2c_bus
+    display: scherm
+
+font:
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f15
+    size: 15
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f24
+    size: 24
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Antonio, weight: 700}
+    id: f44
+    size: 44
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+
+globals:
+  - id: tikken
+    type: int
+    initial_value: '0'
+
+interval:
+  - interval: 500ms
+    then:
+      - lambda: |-
+          lv_label_set_text((lv_obj_t *) id(b_st), id(gast)->melding().c_str());
+
+lvgl:
+  id: lv
+  displays: [scherm]
+  touchscreens: [touch]
+  rotation: 90
+  buffer_size: 25%
+  default_font: f15
+  bg_color: 0x000000
+  theme:
+    obj: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    button: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    label: {pad_all: 0}
+  pages:
+    - id: p_b
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: |-
+            std::string s = std::string("IK DRAAI UIT ") + id(gast)->eigen_vak() +
+                            " · THUIS: " + id(gast)->thuis_naam();
+            lv_label_set_text((lv_obj_t *) id(b_waar), s.c_str());
+      widgets:
+        # LCARS elbow + bars in lilac (a guest, not M.A.R.S. orange)
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC99CC, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 62, width: 74, height: 160, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 226, width: 74, height: 92, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - label:
+            text: "PROGRAMMA B"
+            text_font: f44
+            text_color: 0xCC99CC
+            align: TOP_RIGHT
+            x: -4
+            y: 14
+        - label:
+            text: "HALLO, IK BEN PROGRAMMA B"
+            text_font: f24
+            text_color: 0xFFCC99
+            x: 90
+            y: 76
+        - label:
+            id: b_waar
+            text: ""
+            text_color: 0xFFFFFF
+            x: 90
+            y: 108
+        - button:
+            id: tik
+            x: 90
+            y: 136
+            width: 170
+            height: 56
+            radius: 28
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: tik_t, text: "TIK MIJ · 0", text_font: f24, text_color: 0x000000, align: CENTER}
+            on_click:
+              - lambda: |-
+                  id(tikken)++;
+                  char b[24];
+                  snprintf(b, sizeof(b), "TIK MIJ · %d", id(tikken));
+                  lv_label_set_text((lv_obj_t *) id(tik_t), b);
+        - button:
+            id: terug
+            x: 90
+            y: 204
+            width: 380
+            height: 70
+            radius: 35
+            bg_color: 0xCC6666
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TERUG NAAR M.A.R.S.", text_font: f24, text_color: 0x000000, align: CENTER}
+            on_click:
+              - lambda: id(gast)->terug_naar_mars();
+        - label:
+            id: b_st
+            text: ""
+            text_color: 0xFF9900
+            x: 90
+            y: 280
+        - label:
+            text: "OOK UIT- EN AANZETTEN OF RESET BRENGT JE TERUG NAAR M.A.R.S."
+            text_font: f15
+            text_color: 0x555566
+            x: 90
+            y: 300

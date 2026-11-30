@@ -298,7 +298,7 @@ inst_rij = [
     ("TIKGELUID", "id(piep_aan) = !id(piep_aan);\n"),
 ]
 w = frame("inst", "INSTELLINGEN", PE, OR,
-          [("WIFI", BL, 1, "p_wifi"), ("", LI, 1, None), ("", BL, 1, None), terug("p_hoofd")])
+          [("WIFI", BL, 1, "p_wifi"), ("SOFT-\nWARE", LI, 1, "p_soft"), ("", BL, 1, None), terug("p_hoofd")])
 for i, (cap, code) in enumerate(inst_rij):
     cy = 46 + i * 48
     min_code = code.replace("{op}", "-").replace("{{op}}", "-")
@@ -337,6 +337,39 @@ for i in range(WF_N):
 w += [label("", X0, 284, "f15", OR, id="wf_st"),
       label("OPEN NETWERK: TOT DE VOLGENDE HERSTART · THUIS = HERSTART NAAR HET THUISNETWERK", X0, 302, "f12", PE)]
 page("p_wifi", w)
+
+# ---------------------------------------------------------------- SOFTWARE: guest mode (mars_gast component)
+# Lists /APPS/*.BIN on the micro-SD; START writes the chosen program into the other OTA slot (only when that build
+# is not already there) and restarts into it. The guest program's TERUG selects M.A.R.S. again (no flashing);
+# any reset in the guest also lands back here (bootloader rollback).
+SO_N = 6
+SO_INFO = "lv_label_set_text(id(so_info), id(gast)->info().c_str());\n"
+so_scan = [{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}]
+so_start = [{"lambda": Lambda(
+    "auto *g = id(gast);\n"
+    "int i = g->selectie();\n"
+    "if (i >= 0 && i < (int) g->apps().size() && g->apps()[i].geldig) {\n"
+    "  auto *a = id(mars);                    // close files and stop sound before the restart\n"
+    "  if (a->logging()) a->log_stop();\n"
+    "  if (a->recording()) a->rec_stop();\n"
+    "  a->radio_stop();\n  a->tone_stop();\n"
+    "}\n"
+    "g->start();")}]
+w = frame("soft", "SOFTWARE", LI, BL,
+          [("VER-\nNIEUWEN", PE, 1, so_scan), ("START", GROEN, 1.4, so_start), ("", LI, 0.6, None), terug("p_inst")])
+w += [blok(X0, 42, XW, 30, PANEEL, 8, widgets=[label("", 10, 0, "f15", 0xFFFFFF, "LEFT_MID", id="so_info")])]
+for i in range(SO_N):
+    w.append(knop(X0, 78 + i * 30, XW, 27, PANEEL, [label("", 12, 0, "f15", PE, "LEFT_MID", id=f"so_n{i}"),
+                                                    label("", -12, 0, "f12", PE, "RIGHT_MID", id=f"so_r{i}")],
+                  r=13, id=f"so_k{i}", hidden=True, border_color=hexc(OR), border_width=0,
+                  actie=[{"lambda": Lambda(f"id(gast)->kies({i});")}]))
+w += [{"bar": {"id": "so_bar", "x": X0, "y": 262, "width": XW, "height": 12, "min_value": 0, "max_value": 100,
+               "value": 0, "bg_color": hexc(PANEEL), "bg_opa": "COVER", "radius": 4, "animated": False,
+               "hidden": True, "indicator": {"bg_color": hexc(GROEN), "radius": 4}}},
+      label("", X0, 280, "f15", OR, id="so_st", width=XW, long_mode="DOT"),
+      label("PROGRAMMA'S IN /APPS OP DE MICRO-SD · UPLOADEN VIA HTTP://<IP>/SD · TERUG IN DE GAST = TERUG HIER",
+            X0, 302, "f12", PE)]
+page("p_soft", w, on_load=[{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}])
 
 # ================================================================ 1 HUISSYSTEMEN (real, via Home Assistant)
 # The entity ids live in tools/ha_entiteiten.py (private, your own house) or, when that file is missing, in the
@@ -2165,6 +2198,39 @@ else if (ts == 2) lv_label_set_text(id(wf_st), mars_wifi::test_txt());
 else lv_label_set_text(id(wf_st), v.empty() ? "TIK ZOEKEN" : "");
 """
 
+# SOFTWARE page: list of programs, selection, progress while writing, status line
+so_lambda = f"""auto *g = id(gast);
+auto &v = g->apps();
+lv_obj_t *k[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_k{i})" for i in range(SO_N))}}};
+lv_obj_t *n[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_n{i})" for i in range(SO_N))}}};
+lv_obj_t *r[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_r{i})" for i in range(SO_N))}}};
+char b[96];
+for (int i = 0; i < {SO_N}; i++) {{
+  if (i >= (int) v.size()) {{ lv_obj_add_flag(k[i], LV_OBJ_FLAG_HIDDEN); continue; }}
+  lv_obj_remove_flag(k[i], LV_OBJ_FLAG_HIDDEN);
+  const auto &a = v[i];
+  lv_label_set_text(n[i], a.naam.c_str());
+  if (!a.geldig) snprintf(b, sizeof(b), "%s", a.reden.c_str());
+  else snprintf(b, sizeof(b), "%s · %s · %u KB%s", a.project.c_str(), a.datum.c_str(), (unsigned) (a.grootte / 1024),
+                a.in_gastvak ? " · IN GASTVAK" : "");
+  lv_label_set_text(r[i], b);
+  uint32_t kl = !a.geldig ? 0x555566 : a.in_gastvak ? 0x66CC66 : 0xFFCC99;
+  lv_obj_set_style_text_color(n[i], lv_color_hex(kl), 0);
+  lv_obj_set_style_text_color(r[i], lv_color_hex(kl), 0);
+  lv_obj_set_style_border_width(k[i], i == g->selectie() ? 2 : 0, 0);
+}}
+auto t = g->toestand();
+lv_obj_t *bar = (lv_obj_t *) id(so_bar);
+if (t == mars_gast::SCHRIJVEN || t == mars_gast::HERSTART) {{
+  lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN);
+  lv_bar_set_value(bar, t == mars_gast::HERSTART ? 100 : g->voortgang(), LV_ANIM_OFF);
+}} else lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
+std::string m = g->melding();
+if (t == mars_gast::SCHRIJVEN) {{ snprintf(b, sizeof(b), "%s %d %%", m.c_str(), g->voortgang()); m = b; }}
+lv_label_set_text(id(so_st), m.c_str());
+lv_obj_set_style_text_color((lv_obj_t *) id(so_st), lv_color_hex(t == mars_gast::FOUT ? 0xCC6666 : 0xFF9900), 0);
+"""
+
 # INSTELLINGEN: info line (address, signal, time on)
 inst_info_lambda = """char ip[40] = "--", b[96];
 if (wifi::global_wifi_component->is_connected()) {
@@ -2327,7 +2393,11 @@ config = {
                                                                       + MT_FONTS)},
                                                        {"script.execute": "par_toon"},
                                                        {"lambda": Lambda(SCHERM_AAN + DUUR_TOON
-                                                                         + "if (id(zuinig)) " + ZUINIG_C)}]}]},
+                                                                         + "if (id(zuinig)) " + ZUINIG_C)},
+                                                       # back from a guest program (SOFTWARE): land on that page
+                                                       {"lambda": Lambda(
+                                                           "if (id(gast)->terug_gekomen()) id(lv)->show_page("
+                                                           f"{[p['id'] for p in PAGES].index('p_soft')}, LV_SCR_LOAD_ANIM_NONE, 0);")}]}]},
     "esp32": {"variant": "esp32s3", "board": "esp32-s3-devkitc-1", "flash_size": "16MB",
               # building all LVGL screens takes > 3.5 s in setup() (one time); the default 5 s task watchdog
               # tripped once the setup grew past it -> 15 s
@@ -2381,6 +2451,7 @@ config = {
     "api": {"encryption": {"key": Secret("api_encryption_key")}, "reboot_timeout": "0s"},
     "ota": [{"platform": "esphome", "password": Secret("ota_password")}],
     "mars_files": {"mars": "mars"},   # http://<ip>/sd : files on the micro-SD (download / delete)
+    "mars_gast": {"id": "gast"},      # guest mode: start a program from /APPS on the micro-SD (SOFTWARE page)
     # MLX90640 thermal camera (Waveshare module, via the free Qwiic port of the SHT45); own component
     "mlx90640": {"id": "mlx", "i2c_id": "i2c_bus", "address": 0x33, "refresh_rate": "4Hz", "emissivity": 0.95,
                  "min_temperature": {"name": "Warmtebeeld min", "id": "wb_min_s"},
@@ -2622,6 +2693,8 @@ config = {
         {"interval": "2s", "then": [{"lambda": Lambda("mars_wifi::bewaak();")}]},   # open network: no power save, route OK
         {"interval": "1s", "then": [{"if": {"condition": {"lvgl.page.is_showing": "p_wifi"},
                                             "then": [{"lambda": Lambda(wf_lambda)}]}}]},
+        {"interval": "250ms", "then": [{"if": {"condition": {"lvgl.page.is_showing": "p_soft"},
+                                              "then": [{"lambda": Lambda(so_lambda)}]}}]},
         {"interval": "1s", "then": [{"if": {"condition": {"lvgl.page.is_showing": "p_inst"},
                                             "then": [{"lambda": Lambda(inst_info_lambda)}]}}]},
         # 2.6 BEWAKING: check in the background; on alarm show its page (screen on) and tell Home Assistant
@@ -2739,9 +2812,17 @@ UITLEG = {
                        "signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
+    "p_soft": ("ECHT", "Software (gastmodus): start een ander programma van de micro-SD en kom daarna terug. De lijst toont de "
+                       ".BIN-bestanden in de map /APPS op de kaart (naam, project, bouwdatum, grootte; groen = staat al in het "
+                       "gastvak). Tik een programma aan en dan START: is het nog niet in het gastvak, dan schrijft M.A.R.S. het "
+                       "eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in "
+                       "het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start "
+                       "M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via "
+                       "http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een "
+                       "naam van hoogstens 8 tekens. Bovenaan staat uit welk vak M.A.R.S. draait en wat er in het gastvak staat."),
     "p_inst": ("ECHT", "Instellingen, bewaard na herstart: HELDERHEID (10–100 %), SLAAPTIJD (scherm uit na 1–30 min "
                        "zonder aanraken, of NOOIT), VOLUME (1–4) en TIKGELUID (aan/uit). Onderaan wifi-adres, signaal "
-                       "en hoe lang M.A.R.S. aan staat."),
+                       "en hoe lang M.A.R.S. aan staat. Zijbalk: WIFI en SOFTWARE (gastmodus)."),
     "p_huis": ("ECHT", "Home Assistant via wifi. De balk bovenaan vat de meldingen samen (groen = alles nominaal, "
                        "oranje = updates of een back-upstoring, rood = rook/CO/water-alarm, grijs = geen verbinding); "
                        "tik erop voor TECHNIEK. Een rood puntje op knop 1 (hoofdmenu) en 1.3 = er is iets te melden."),

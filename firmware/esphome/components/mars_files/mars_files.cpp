@@ -17,6 +17,10 @@ namespace esphome::mars_files {
 
 static const char *const TAG = "mars_files";
 static const char *const SD_DIR = "/sd/MARS14";
+// programs for the guest mode (mars_gast): 8.3 names, uploaded to a temporary file first
+static const char *const APP_DIR = "/sd/APPS";
+static const char *const APP_TMP = "/sd/APPS/UPLOAD.TMP";
+static const size_t MAX_APP = 0x7C0000;   // size of one OTA app slot
 
 void MarsFiles::setup() {
   this->base_->init();
@@ -38,6 +42,41 @@ bool MarsFiles::valid_name_(const std::string &n) {
   return true;
 }
 
+bool MarsFiles::valid_app_(const std::string &n) {
+  size_t punt = n.find('.');
+  if (punt == std::string::npos || punt == 0 || punt > 8 || n.substr(punt) != ".BIN") return false;
+  for (size_t i = 0; i < punt; i++)
+    if (!(isupper((unsigned char) n[i]) || isdigit((unsigned char) n[i]) || n[i] == '_' || n[i] == '-')) return false;
+  return true;
+}
+
+void MarsFiles::handleBody(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+  char buf[AsyncWebServerRequest::URL_BUF_SIZE];
+  StringRef url = req->url_to(buf);
+  if (!(url == "/sd/app")) return;
+  if (index == 0) {   // a new upload
+    if (this->up_fp_ != nullptr) fclose(this->up_fp_);
+    this->up_fp_ = nullptr;
+    this->up_klaar_ = 0;
+    this->up_totaal_ = total;
+    this->up_ok_ = this->mars_ != nullptr && this->mars_->sd_ok() && total > 0 && total <= MAX_APP;
+    if (this->up_ok_) {
+      mkdir(APP_DIR, 0777);
+      this->up_fp_ = fopen(APP_TMP, "wb");
+      this->up_ok_ = this->up_fp_ != nullptr;
+    }
+    ESP_LOGI(TAG, "program upload: %u bytes%s", (unsigned) total, this->up_ok_ ? "" : " - refused");
+  }
+  if (this->up_ok_ && this->up_fp_ != nullptr && len > 0) {
+    if (fwrite(data, 1, len, this->up_fp_) != len) this->up_ok_ = false;
+    this->up_klaar_ += len;
+  }
+  if (this->up_fp_ != nullptr && index + len >= total) {
+    fclose(this->up_fp_);
+    this->up_fp_ = nullptr;
+  }
+}
+
 bool MarsFiles::busy_(const std::string &n) const {
   if (this->mars_->logging() && this->mars_->log_name() == n) return true;
   if (this->mars_->recording()) {
@@ -56,6 +95,46 @@ void MarsFiles::handleRequest(AsyncWebServerRequest *req) {
     return;
   }
   std::string f = req->hasArg("f") ? req->arg("f") : "";
+  if (url == "/sd/app") {   // end of a program upload (the body went through handleBody)
+    std::string a = f;
+    for (auto &c : a) c = toupper((unsigned char) c);
+    if (this->up_fp_ != nullptr) {   // the body stopped halfway
+      fclose(this->up_fp_);
+      this->up_fp_ = nullptr;
+      this->up_ok_ = false;
+    }
+    bool ok = this->up_ok_ && this->up_totaal_ > 0 && this->up_klaar_ == this->up_totaal_;
+    this->up_ok_ = false;
+    if (!valid_app_(a)) {
+      remove(APP_TMP);
+      req->send(400, "text/plain; charset=utf-8", "Ongeldige naam: maximaal 8 tekens (A-Z, 0-9, _ of -) en dan .BIN");
+      return;
+    }
+    if (!ok) {
+      remove(APP_TMP);
+      req->send(400, "text/plain; charset=utf-8", "Upload mislukt (geen micro-SD, onvolledig of groter dan 7,75 MB).");
+      return;
+    }
+    std::string doel = std::string(APP_DIR) + "/" + a;
+    remove(doel.c_str());
+    if (rename(APP_TMP, doel.c_str()) != 0) {
+      req->send(500, "text/plain; charset=utf-8", "Opslaan op de micro-SD mislukt.");
+      return;
+    }
+    ESP_LOGI(TAG, "program %s uploaded (%u bytes)", a.c_str(), (unsigned) this->up_klaar_);
+    std::string m = a + " staat in /APPS (" + std::to_string(this->up_klaar_ / 1024) +
+                    " KB). Op M.A.R.S.: INSTELLINGEN > SOFTWARE > VERNIEUWEN.";
+    req->send(200, "text/plain; charset=utf-8", m.c_str());
+    return;
+  }
+  if (url == "/sd/appdel") {
+    std::string melding;
+    if (!valid_app_(f)) melding = "Ongeldige naam.";
+    else if (remove((std::string(APP_DIR) + "/" + f).c_str()) == 0) melding = f + " is uit /APPS gewist.";
+    else melding = f + " kon niet gewist worden.";
+    this->send_list_(req, melding);
+    return;
+  }
   if (url == "/sd/get") {
     if (!valid_name_(f)) { req->send(400, "text/plain", "ongeldige naam"); return; }
     this->send_file_(req, f);
@@ -148,7 +227,43 @@ void MarsFiles::send_list_(AsyncWebServerRequest *req, const std::string &meldin
     else h += "<a class=wis href='/sd/del?f=" + f.name + "' onclick=\"return confirm('" + f.name + " wissen?')\">WIS</a>";
     h += "</td></tr>";
   }
-  h += "</table><p style='color:#556'>REG = registratie &middot; GRAF = grafiek-export &middot; SPEC = spectrum &middot; "
+  h += "</table>";
+  // ---- programs for the guest mode ----
+  std::vector<Entry> apps;
+  DIR *ad = opendir(APP_DIR);
+  if (ad != nullptr) {
+    struct dirent *e;
+    while ((e = readdir(ad)) != nullptr) {
+      if (e->d_type == DT_DIR) continue;
+      struct stat st;
+      std::string p = std::string(APP_DIR) + "/" + e->d_name;
+      apps.push_back({e->d_name, stat(p.c_str(), &st) == 0 ? (long) st.st_size : -1});
+    }
+    closedir(ad);
+  }
+  std::sort(apps.begin(), apps.end(), [](const Entry &a, const Entry &b) { return a.name < b.name; });
+  h += "<h1 style='margin-top:28px'>PROGRAMMA'S &middot; GASTMODUS</h1><div class=bar style='background:#99f'></div>"
+       "<p>/APPS op de kaart &middot; starten op M.A.R.S.: INSTELLINGEN &gt; SOFTWARE</p>"
+       "<table><tr><th>PROGRAMMA</th><th class=r>GROOTTE</th><th></th></tr>";
+  for (const auto &f : apps) {
+    snprintf(tmp, sizeof(tmp), "%.1f KB", f.size / 1024.0);
+    h += "<tr><td>" + f.name + "</td><td class=r>" + tmp + "</td><td>";
+    if (valid_app_(f.name))
+      h += "<a class=wis href='/sd/appdel?f=" + f.name + "' onclick=\"return confirm('" + f.name + " wissen?')\">WIS</a>";
+    h += "</td></tr>";
+  }
+  h += R"(</table><p><input type=file id=pf accept=.bin> NAAM <input id=pn maxlength=8 size=9 placeholder=PROGB>.BIN
+<a href=# onclick='up();return false'>UPLOADEN</a> <span id=ps></span></p>
+<p style='color:#556'>Neem de <b>.ota.bin</b> uit de ESPHome-build (niet factory.bin). Namen: max. 8 tekens.</p>
+<script>
+document.getElementById('pf').onchange=function(){var n=this.files[0].name.replace(/(\.ota)?\.bin$/i,'').replace(/[^A-Za-z0-9_-]/g,'').toUpperCase().slice(0,8);document.getElementById('pn').value=n;};
+function up(){var f=document.getElementById('pf').files[0],n=document.getElementById('pn').value.toUpperCase(),s=document.getElementById('ps');
+if(!f||!n){s.textContent='Kies een bestand en een naam.';return;}s.textContent='Bezig ...';
+fetch('/sd/app?f='+n+'.BIN',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f})
+.then(function(r){return r.text();}).then(function(t){s.textContent=t;setTimeout(function(){location.href='/sd';},2500);})
+.catch(function(e){s.textContent='Mislukt: '+e;});}
+</script>)";
+  h += "<p style='color:#556'>REG = registratie &middot; GRAF = grafiek-export &middot; SPEC = spectrum &middot; "
        "M1-M6 = opnames &middot; IR = warmtebeelden</p></body></html>";
   req->send(200, "text/html; charset=utf-8", h.c_str());
 }
