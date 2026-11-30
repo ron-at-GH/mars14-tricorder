@@ -48,6 +48,7 @@ class MarsGast : public Component {
   void kies(int i);                               // select a row
   void start();                                   // start the selected app (flash first if needed)
   bool start_naam(const std::string &naam);       // scan, select by file name (e.g. MODI.BIN) and start it
+  void deel(int helder_pct, int volume_stap);     // hand screen brightness and volume to the guest (NVS)
   Toestand toestand() const { return this->toestand_.load(); }
   int voortgang() const { return this->voortgang_.load(); }   // 0..100 while writing
   std::string melding() const;                    // status line for the screen

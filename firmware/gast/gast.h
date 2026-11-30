@@ -102,6 +102,18 @@ inline void nvs_schrijf(const char *ns, const char *k, int v) {
   }
 }
 
+// screen brightness and volume as set in M.A.R.S. (written by M.A.R.S. just before it starts a guest)
+inline float mars_helder() {
+  static int p = nvs_lees("mars_gast", "helder", 75);  // read once: only M.A.R.S. changes it
+  return std::max(5, std::min(100, p)) / 100.0f;
+}
+inline float mars_volume() {  // same scale as M.A.R.S. (mars_audio::set_volume_level), step 1..10
+  static int n0 = nvs_lees("mars_gast", "volume", 2);
+  int n = std::max(1, std::min(10, n0));
+  float db = -33.0f + 4.0f * n;
+  return (191.0f + 2.0f * db) / 255.0f;
+}
+
 // ---------------------------------------------------------------- pixels of a canvas
 struct Pix {
   uint16_t *p = nullptr;
@@ -338,7 +350,7 @@ class Geluid {
   void spreker_() {
     if (this->spk_ != nullptr && !this->gestart_) {
       this->spk_->set_audio_stream_info(esphome::audio::AudioStreamInfo(16, 2, SR));
-      this->spk_->set_volume(0.678f);  // ES8311 reg 0x32 = 173 = -9 dB (M.A.R.S. volume step 2)
+      this->spk_->set_volume(mars_volume());  // the volume step of M.A.R.S.
       this->spk_->start();
       this->gestart_ = true;
     }

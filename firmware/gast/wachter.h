@@ -322,7 +322,7 @@ class Wachter {
   void uitschakelen_() {
     this->toestand_ = UIT;
     this->sirene_ = false;
-    this->zet_licht_(0.75f);
+    this->zet_licht_(mars_helder());
     this->laatste_helder_ = -1;
     this->geluid.speel({{1568, 60}, {1047, 90}}, true);
     char b[48];
@@ -335,7 +335,7 @@ class Wachter {
   void licht_stap_(uint32_t nu) {
     if (this->toestand_ == UIT)
       return;  // only an armed guard owns the backlight (the mode menus set it otherwise)
-    float b = 0.75f;
+    float b = mars_helder();
     if (this->toestand_ == ACTIEF && nu > this->wakker_tot_ && !this->sirene_)
       b = 0.03f;  // armed and nobody looking: nearly dark (saves the battery, does not give itself away)
     this->zet_licht_(b);

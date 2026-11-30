@@ -71,6 +71,7 @@ inline void koppel(esphome::light::LightState *licht, esphome::mlx90640::MLX9064
   st().mlx = mlx;
   st().laser = laser;
   st().geluid_t = geluid_t;
+  helder(mars_helder());  // start with the brightness of M.A.R.S.
   toon_geluid();
   sensoren();
 }
@@ -86,7 +87,7 @@ inline void naar(Modus m) {
   geluid().mic_modus(false);
   if (m != WACHT) {
     wacht::post().pagina(-1);
-    helder(0.75f);
+    helder(mars_helder());
   }
   toon_geluid();
   sensoren();

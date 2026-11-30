@@ -66,7 +66,7 @@ class Post {
     this->w_min_ = nvs_lees("w_min", 0);
     this->w_aan_ = nvs_lees("w_aan", 0) != 0;
     this->w_werkdag_ = nvs_lees("w_werk", 0) != 0;
-    this->helder_ = nvs_lees("helder", 2);
+    this->helder_ = nvs_lees("helder5", 0);  // 0 = as in M.A.R.S. (new key: the old one meant 75 %)
     this->nacht_ = nvs_lees("nacht", 1) != 0;
     this->uurslag_ = nvs_lees("uur", 0) != 0;
     this->t_duur_ = nvs_lees("t_duur", 300);
@@ -147,8 +147,8 @@ class Post {
     this->labels_();
   }
   void instel_helder() {
-    this->helder_ = (this->helder_ + 1) % 4;
-    nvs_schrijf("helder", this->helder_);
+    this->helder_ = (this->helder_ + 1) % 5;
+    nvs_schrijf("helder5", this->helder_);
     this->labels_();
   }
   void instel_nacht() {
@@ -264,7 +264,7 @@ class Post {
   bool teken_nu_ = true;
   int laatste_sec_ = -1, laatste_min_ = -1;
   // settings
-  int w_uur_ = 7, w_min_ = 0, helder_ = 2, t_duur_ = 300, bereik_ = 12;
+  int w_uur_ = 7, w_min_ = 0, helder_ = 0, t_duur_ = 300, bereik_ = 12;
   bool w_aan_ = false, w_werkdag_ = false, nacht_ = true, uurslag_ = false, kubus_ = true;
   // timer
   float t_rest_ = 300;
@@ -301,8 +301,11 @@ class Post {
     zet_tekst(this->ui_.w_info, b);
     snprintf(b, sizeof(b), "BEREIK\n%d UUR", this->bereik_);
     zet_tekst(this->ui_.weer_bereik, b);
-    static const char *const HELDER[4] = {"20 %", "45 %", "75 %", "100 %"};
-    snprintf(b, sizeof(b), "HELDERHEID: %s", HELDER[this->helder_]);
+    static const char *const HELDER[5] = {"", "20 %", "45 %", "75 %", "100 %"};
+    if (this->helder_ == 0)
+      snprintf(b, sizeof(b), "HELDERHEID: M.A.R.S. (%d %%)", (int) lroundf(mars_helder() * 100));
+    else
+      snprintf(b, sizeof(b), "HELDERHEID: %s", HELDER[this->helder_ % 5]);
     zet_tekst(this->ui_.i_helder, b);
     zet_tekst(this->ui_.i_nacht, this->nacht_ ? "NACHTSTAND 23-7 UUR: AAN" : "NACHTSTAND: UIT");
     zet_tekst(this->ui_.i_uur, this->uurslag_ ? "UURSLAG: AAN" : "UURSLAG: UIT");
@@ -378,8 +381,8 @@ class Post {
   void licht_stap_(const esphome::ESPTime &nu, bool tijd_ok, uint32_t nu_ms) {
     if (this->pagina_ < 0 && !this->belt_)
       return;  // another mode owns the backlight
-    static const float HELDER[4] = {0.2f, 0.45f, 0.75f, 1.0f};
-    float b = HELDER[this->helder_];
+    static const float HELDER[5] = {0, 0.2f, 0.45f, 0.75f, 1.0f};
+    float b = this->helder_ == 0 ? mars_helder() : HELDER[this->helder_ % 5];
     bool wakker = nu_ms < this->wakker_tot_;
     if (tijd_ok && this->is_nacht_(nu) && !wakker)
       b = 0.06f;

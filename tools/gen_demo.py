@@ -249,7 +249,8 @@ NAAR_GASTEN = lambda van: [{"lambda": Lambda(f"id(so_van) = {van};")},
 GAST_STOP = ("auto *a = id(mars);                    // close files and stop sound before the restart\n"
              "if (a->logging()) a->log_stop();\n"
              "if (a->recording()) a->rec_stop();\n"
-             "a->radio_stop();\na->tone_stop();\n")
+             "a->radio_stop();\na->tone_stop();\n"
+             "id(gast)->deel(id(helder), id(vol_niv));   // the guest takes over brightness and volume\n")
 START_MODI = [{"lambda": Lambda(GAST_STOP + "id(so_van) = 1;\nid(gast)->start_naam(\"MODI.BIN\");")},
               {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]   # shows the progress while writing
 w = frame("hoofd", "HOOFDMENU", OR, PE,

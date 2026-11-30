@@ -64,6 +64,16 @@ std::string MarsGast::melding() const {
   return this->melding_;
 }
 
+void MarsGast::deel(int helder_pct, int volume_stap) {
+  nvs_handle_t h;
+  if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+    nvs_set_i32(h, "helder", helder_pct);
+    nvs_set_i32(h, "volume", volume_stap);
+    nvs_commit(h);
+    nvs_close(h);
+  }
+}
+
 void MarsGast::setup() {
   if (this->gast_) {
     ESP_LOGI(TAG, "guest program in %s; home (M.A.R.S.) in %s", esp_ota_get_running_partition()->label,
