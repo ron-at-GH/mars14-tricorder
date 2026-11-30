@@ -21,6 +21,12 @@ struct Programma {
   std::string project;     // project name from the image (ESPHome: the node name)
   std::string datum;       // build date + time from the image
   std::string reden;       // why it is not valid
+  // for the tiles: from <NAME>.TXT next to the .BIN (line 1 title, line 2 explanation, line 3 colour RRGGBB),
+  // else from the built-in list of known guests (by project name), else the file name
+  std::string titel;
+  std::string uitleg;
+  uint32_t kleur{0xFFCC99};
+  int volgorde{100};       // known guests first: GAST 1, 2, 3 ...
 };
 
 enum Toestand : uint8_t { RUST = 0, SCHRIJVEN, HERSTART, FOUT };

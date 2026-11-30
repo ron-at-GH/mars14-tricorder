@@ -6,6 +6,8 @@
 #include "mars_gast.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -150,6 +152,51 @@ bool MarsGast::lees_kop_(const std::string &pad, Programma &a, uint8_t *sha32) {
   return true;
 }
 
+// known guest programs (firmware/gast): ESPHome node name -> tile
+struct BekendeGast {
+  const char *project, *titel, *uitleg;
+  uint32_t kleur;
+};
+static const BekendeGast BEKEND[] = {
+    {"mars-spel", "SPELLETJESBOX", "9 SPELLEN: KANTELEN, SCHUDDEN, BLAZEN, DUEL", 0xCC99CC},
+    {"mars-wacht", "WACHTPOST", "KLOK · WEKKER · KUBUSTIMER · WEER", 0xFFCC66},
+    {"mars-wachter", "WACHTER", "LASERSTRAAL · BEWEGING · WARMTE · LOGBOEK", 0xCC6666},
+    {"mars-lab", "LAB", "DRAAIEN · SLINGER · ZINGEN · KLAPPEN · KUNST", 0x66CC66},
+    {"mars-gast-b", "PROGRAMMA B", "TESTPROGRAMMA VAN DE GASTMODUS", 0x9999FF},
+};
+
+// optional <NAME>.TXT next to the .BIN: title / explanation / colour (RRGGBB)
+static void lees_meta(const std::string &pad_bin, Programma &a) {
+  int n = 0;
+  for (const auto &b : BEKEND) {
+    if (a.project == b.project) {
+      a.titel = b.titel;
+      a.uitleg = b.uitleg;
+      a.kleur = b.kleur;
+      a.volgorde = n;
+      break;
+    }
+    n++;
+  }
+  std::string txt = pad_bin.substr(0, pad_bin.size() - 4) + ".TXT";
+  FILE *f = fopen(txt.c_str(), "r");
+  if (f != nullptr) {
+    char r[3][96] = {};
+    for (int i = 0; i < 3 && fgets(r[i], sizeof(r[i]), f) != nullptr; i++) {
+      size_t l = strlen(r[i]);
+      while (l > 0 && (r[i][l - 1] == '\n' || r[i][l - 1] == '\r')) r[i][--l] = 0;
+    }
+    fclose(f);
+    if (r[0][0]) a.titel = r[0];
+    if (r[1][0]) a.uitleg = r[1];
+    if (r[2][0]) a.kleur = strtoul(r[2], nullptr, 16) & 0xFFFFFF;
+  }
+  if (a.titel.empty()) a.titel = a.naam.substr(0, a.naam.size() - 4);
+  if (a.uitleg.empty()) a.uitleg = a.project.empty() ? a.naam : a.project;
+  for (auto &c : a.titel) c = toupper((unsigned char) c);
+  for (auto &c : a.uitleg) c = toupper((unsigned char) c);
+}
+
 void MarsGast::scan() {
   if (this->toestand_.load() == SCHRIJVEN || this->toestand_.load() == HERSTART) return;
   this->apps_.clear();
@@ -192,9 +239,23 @@ void MarsGast::scan() {
       a.reden = "TE GROOT VOOR HET GASTVAK";
     }
     a.in_gastvak = a.geldig && vak_ok && memcmp(gd.app_elf_sha256, sha.data(), 32) == 0;
+    lees_meta(pad, a);
     this->apps_.push_back(a);
     this->sha_.push_back(sha);
   }
+  // known guests first (GAST 1, 2, ...), then the rest by name; apps_ and sha_ stay paired
+  std::vector<size_t> idx(this->apps_.size());
+  for (size_t i = 0; i < idx.size(); i++) idx[i] = i;
+  std::stable_sort(idx.begin(), idx.end(),
+                   [this](size_t x, size_t y) { return this->apps_[x].volgorde < this->apps_[y].volgorde; });
+  std::vector<Programma> a2;
+  std::vector<std::array<uint8_t, 32>> s2;
+  for (size_t i : idx) {
+    a2.push_back(this->apps_[i]);
+    s2.push_back(this->sha_[i]);
+  }
+  this->apps_.swap(a2);
+  this->sha_.swap(s2);
   if (this->apps_.empty()) this->zet_melding_("GEEN .BIN-BESTANDEN IN /APPS OP DE MICRO-SD");
   else if (!this->terug_ || this->melding().empty()) this->zet_melding_("TIK EEN PROGRAMMA AAN EN DAN START");
   ESP_LOGI(TAG, "%u apps in %s", (unsigned) this->apps_.size(), this->map_.c_str());
@@ -207,9 +268,9 @@ void MarsGast::kies(int i) {
   this->terug_ = false;   // the welcome line has been seen
   const Programma &a = this->apps_[i];
   char b[120];
-  if (!a.geldig) snprintf(b, sizeof(b), "%s: %s", a.naam.c_str(), a.reden.c_str());
-  else if (a.in_gastvak) snprintf(b, sizeof(b), "%s STAAT AL IN HET GASTVAK: START IS DIRECT", a.naam.c_str());
-  else snprintf(b, sizeof(b), "%s WORDT EERST GESCHREVEN (CA. %u S), DAN START", a.naam.c_str(),
+  if (!a.geldig) snprintf(b, sizeof(b), "%s: %s", a.titel.c_str(), a.reden.c_str());
+  else if (a.in_gastvak) snprintf(b, sizeof(b), "%s STAAT AL IN HET GASTVAK: START IS DIRECT", a.titel.c_str());
+  else snprintf(b, sizeof(b), "%s WORDT EERST GESCHREVEN (CA. %u S), DAN START", a.titel.c_str(),
                 (unsigned) (a.grootte / 60000 + 3));
   this->zet_melding_(b);
 }

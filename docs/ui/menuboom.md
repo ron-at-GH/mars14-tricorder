@@ -14,7 +14,8 @@ Legenda: **•** werkt echt (eigen sensor of functie) · **○** demo (voorbeeld
 HOOFDMENU
 ├─ INSTELLINGEN  •
 │  ├─ WIFI  •
-│  └─ SOFTWARE  •
+│  └─ GASTEN  •
+├─ → GASTEN
 ├─ BEWAKING  •
 ├─ 1 · HUISSYSTEMEN  •
 │  ├─ 1.3 · TECHNIEK  •
@@ -60,14 +61,14 @@ HOOFDMENU
 
 Startscherm. Vier hoofdgroepen; de balk bovenaan toont een lopende registratie, rechtsboven de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s ingedrukt houden) en het aantal werkende zintuigen.
 
-- Gaat naar: INSTELLINGEN, BEWAKING, 1 · HUISSYSTEMEN, 2.1 · PARAMETERS, 3 · MEDIA, 4 · MEETINSTRUMENTEN
+- Gaat naar: INSTELLINGEN, GASTEN, BEWAKING, 1 · HUISSYSTEMEN, 2.1 · PARAMETERS, 3 · MEDIA, 4 · MEETINSTRUMENTEN
 - Knoppen: SLAAP, UIT-ZETTEN, JA, UIT, ANNULEER
 
 ### INSTELLINGEN  • echt
 
 Instellingen, bewaard na herstart: HELDERHEID (10–100 %), SLAAPTIJD (scherm uit na 1–30 min zonder aanraken, of NOOIT), VOLUME (1–4) en TIKGELUID (aan/uit). Onderaan wifi-adres, signaal en hoe lang M.A.R.S. aan staat. Zijbalk: WIFI en SOFTWARE (gastmodus).
 
-- Gaat naar: WIFI, SOFTWARE
+- Gaat naar: WIFI, GASTEN
 - Knoppen: -, +
 
 ### WIFI  • echt
@@ -76,9 +77,9 @@ Wifi: bovenaan het netwerk waarop M.A.R.S. nu zit. ZOEKEN toont de 6 sterkste ne
 
 - Knoppen: ZOEKEN, INTERNETTEST, THUIS
 
-### SOFTWARE  • echt
+### GASTEN  • echt
 
-Software (gastmodus): start een ander programma van de micro-SD en kom daarna terug. De lijst toont de .BIN-bestanden in de map /APPS op de kaart (naam, project, bouwdatum, grootte; groen = staat al in het gastvak). Tik een programma aan en dan START: is het nog niet in het gastvak, dan schrijft M.A.R.S. het eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een naam van hoogstens 8 tekens. Bovenaan staat uit welk vak M.A.R.S. draait en wat er in het gastvak staat.
+Gasten (gastmodus; via HOOFDMENU > GASTEN of INSTELLINGEN > GASTEN): start een ander programma van de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart: GAST 1 SPELLETJESBOX (9 spellen), GAST 2 WACHTPOST (klok, wekker, kubustimer, weer), GAST 3 WACHTER (laserstraal, beweging, warmte), GAST 4 LAB (proefjes); onbekende programma's krijgen hun bestandsnaam, of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het gastvak. Tik een gast aan en dan START: is hij nog niet in het gastvak, dan schrijft M.A.R.S. hem eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via http://<adres>/sd (UPLOADEN) of met de kaart in de pc; gebruik de .ota.bin uit de ESPHome-build en een naam van hoogstens 8 tekens. Bovenaan staat uit welk vak M.A.R.S. draait en wat er in het gastvak staat.
 
 - Knoppen: VER-NIEUWEN, START
 

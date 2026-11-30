@@ -234,8 +234,13 @@ SCHERM_AAN = ("auto c = id(backlight).turn_on();\nc.set_brightness(id(helder) / 
 SLAAP = [{"lambda": Lambda("auto c = id(backlight).turn_off();\nc.perform();")},
          {"lvgl.page.show": {"id": "p_slaap", "animation": "NONE"}}]
 UIT_VENSTER = "lv_obj_t *o = (lv_obj_t *) id(hm_uit);\n"
+# GASTEN (guest programs) is reachable from the main menu and from INSTELLINGEN; so_van remembers which one, so
+# TERUG on that page goes back exactly one step
+NAAR_GASTEN = lambda van: [{"lambda": Lambda(f"id(so_van) = {van};")},
+                           {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]
 w = frame("hoofd", "HOOFDMENU", OR, PE,
-          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("BEWAKING", RD, 1.2, "p_alarm"),
+          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("GASTEN", GROEN, 1.0, NAAR_GASTEN(1)),
+           ("BEWAKING", RD, 1.2, "p_alarm"),
            ("UIT-\nZETTEN", BL, 1.0, [{"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);")}]),
            (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 1.2, None)])
 # battery symbol + percentage (accu_lambda): outline, pole, fill bar
@@ -298,7 +303,7 @@ inst_rij = [
     ("TIKGELUID", "id(piep_aan) = !id(piep_aan);\n"),
 ]
 w = frame("inst", "INSTELLINGEN", PE, OR,
-          [("WIFI", BL, 1, "p_wifi"), ("SOFT-\nWARE", LI, 1, "p_soft"), ("", BL, 1, None), terug("p_hoofd")])
+          [("WIFI", BL, 1, "p_wifi"), ("GASTEN", LI, 1, NAAR_GASTEN(0)), ("", BL, 1, None), terug("p_hoofd")])
 for i, (cap, code) in enumerate(inst_rij):
     cy = 46 + i * 48
     min_code = code.replace("{op}", "-").replace("{{op}}", "-")
@@ -355,19 +360,27 @@ so_start = [{"lambda": Lambda(
     "  a->radio_stop();\n  a->tone_stop();\n"
     "}\n"
     "g->start();")}]
-w = frame("soft", "SOFTWARE", LI, BL,
-          [("VER-\nNIEUWEN", PE, 1, so_scan), ("START", GROEN, 1.4, so_start), ("", LI, 0.6, None), terug("p_inst")])
+so_terug = [{"if": {"condition": {"lambda": Lambda("return id(so_van) == 1;")},
+                     "then": [{"lvgl.page.show": {"id": "p_hoofd", "animation": "NONE"}}],
+                     "else": [{"lvgl.page.show": {"id": "p_inst", "animation": "NONE"}}]}}]
+w = frame("soft", "GASTEN", LI, BL,
+          [("VER-\nNIEUWEN", PE, 1, so_scan), ("START", GROEN, 1.4, so_start), ("", LI, 0.6, None),
+           ("TERUG", RD, 1.2, so_terug)])
 w += [blok(X0, 42, XW, 30, PANEEL, 8, widgets=[label("", 10, 0, "f15", 0xFFFFFF, "LEFT_MID", id="so_info")])]
+# tiles 2 x 3: title, explanation, GAST n / IN GASTVAK (colours + texts from mars_gast: known guests or NAME.TXT)
+SO_TW, SO_TH = (XW - 8) // 2, 56
 for i in range(SO_N):
-    w.append(knop(X0, 78 + i * 30, XW, 27, PANEEL, [label("", 12, 0, "f15", PE, "LEFT_MID", id=f"so_n{i}"),
-                                                    label("", -12, 0, "f12", PE, "RIGHT_MID", id=f"so_r{i}")],
-                  r=13, id=f"so_k{i}", hidden=True, border_color=hexc(OR), border_width=0,
+    w.append(knop(X0 + (i % 2) * (SO_TW + 8), 78 + (i // 2) * (SO_TH + 6), SO_TW, SO_TH, PANEEL,
+                  [label("", 12, 5, "f18", ZW, "TOP_LEFT", id=f"so_n{i}"),
+                   label("", -10, 8, "f12", ZW, "TOP_RIGHT", id=f"so_r{i}"),
+                   label("", 12, -6, "f12", ZW, "BOTTOM_LEFT", id=f"so_u{i}", width=SO_TW - 22, long_mode="DOT")],
+                  r=16, id=f"so_k{i}", hidden=True, border_color="0xFFFFFF", border_width=0,
                   actie=[{"lambda": Lambda(f"id(gast)->kies({i});")}]))
 w += [{"bar": {"id": "so_bar", "x": X0, "y": 262, "width": XW, "height": 12, "min_value": 0, "max_value": 100,
                "value": 0, "bg_color": hexc(PANEEL), "bg_opa": "COVER", "radius": 4, "animated": False,
                "hidden": True, "indicator": {"bg_color": hexc(GROEN), "radius": 4}}},
       label("", X0, 280, "f15", OR, id="so_st", width=XW, long_mode="DOT"),
-      label("PROGRAMMA'S IN /APPS OP DE MICRO-SD · UPLOADEN VIA HTTP://<IP>/SD · TERUG IN DE GAST = TERUG HIER",
+      label("TIK EEN GAST AAN EN DAN START · PROGRAMMA'S IN /APPS OP DE MICRO-SD · TERUG IN DE GAST = TERUG HIER",
             X0, 302, "f12", PE)]
 page("p_soft", w, on_load=[{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}])
 
@@ -2204,20 +2217,25 @@ auto &v = g->apps();
 lv_obj_t *k[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_k{i})" for i in range(SO_N))}}};
 lv_obj_t *n[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_n{i})" for i in range(SO_N))}}};
 lv_obj_t *r[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_r{i})" for i in range(SO_N))}}};
+lv_obj_t *u[{SO_N}] = {{{", ".join(f"(lv_obj_t *) id(so_u{i})" for i in range(SO_N))}}};
+static std::string vorig[{SO_N}];
 char b[96];
 for (int i = 0; i < {SO_N}; i++) {{
-  if (i >= (int) v.size()) {{ lv_obj_add_flag(k[i], LV_OBJ_FLAG_HIDDEN); continue; }}
+  if (i >= (int) v.size()) {{ lv_obj_add_flag(k[i], LV_OBJ_FLAG_HIDDEN); vorig[i].clear(); continue; }}
   lv_obj_remove_flag(k[i], LV_OBJ_FLAG_HIDDEN);
   const auto &a = v[i];
-  lv_label_set_text(n[i], a.naam.c_str());
+  // tile: title, GAST n (or why it cannot start), explanation; colour of the program, grey when invalid
   if (!a.geldig) snprintf(b, sizeof(b), "%s", a.reden.c_str());
-  else snprintf(b, sizeof(b), "%s · %s · %u KB%s", a.project.c_str(), a.datum.c_str(), (unsigned) (a.grootte / 1024),
-                a.in_gastvak ? " · IN GASTVAK" : "");
-  lv_label_set_text(r[i], b);
-  uint32_t kl = !a.geldig ? 0x555566 : a.in_gastvak ? 0x66CC66 : 0xFFCC99;
-  lv_obj_set_style_text_color(n[i], lv_color_hex(kl), 0);
-  lv_obj_set_style_text_color(r[i], lv_color_hex(kl), 0);
-  lv_obj_set_style_border_width(k[i], i == g->selectie() ? 2 : 0, 0);
+  else snprintf(b, sizeof(b), "GAST %d%s", i + 1, a.in_gastvak ? " · KLAAR" : "");
+  std::string sleutel = a.titel + "|" + b + "|" + a.uitleg;
+  if (sleutel != vorig[i]) {{   // only touch the labels when something changed (this runs 4x per second)
+    vorig[i] = sleutel;
+    lv_label_set_text(n[i], a.titel.c_str());
+    lv_label_set_text(r[i], b);
+    lv_label_set_text(u[i], a.geldig ? a.uitleg.c_str() : a.naam.c_str());
+    lv_obj_set_style_bg_color(k[i], lv_color_hex(a.geldig ? a.kleur : 0x555566), 0);
+  }}
+  lv_obj_set_style_border_width(k[i], i == g->selectie() ? 3 : 0, 0);
 }}
 auto t = g->toestand();
 lv_obj_t *bar = (lv_obj_t *) id(so_bar);
@@ -2331,7 +2349,7 @@ bool actief = id(al_alarm) || test;
   int st = id(al_alarm) ? ((millis() / 400) % 2 ? 3 : 2) : id(al_aan) ? 1 : 0;
   if (st != vorig) {
     vorig = st;
-    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_2);
+    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_3);   // side column: INSTELLINGEN, SLAAP, GASTEN, BEWAKING, ...
     lv_label_set_text(l, st >= 2 ? "BEWAKING\\nALARM!" : st == 1 ? "BEWAKING\\nAAN" : "BEWAKING\\nUIT");
     static const uint32_t kl[4] = {0xCC6666, 0x66CC66, 0xFF4444, 0x661111};
     lv_obj_set_style_bg_color(lv_obj_get_parent(l), lv_color_hex(kl[st]), 0);
@@ -2550,6 +2568,7 @@ config = {
         {"id": "gm_max_v", "type": "float", "initial_value": "0"},
         {"id": "an_pauze", "type": "bool", "initial_value": "false"},
         {"id": "huidige", "type": "int", "initial_value": "0"},
+        {"id": "so_van", "type": "int", "initial_value": "1"},          # GASTEN opened from: 1 hoofdmenu, 0 instellingen
         {"id": "wb_last", "type": "uint32_t", "initial_value": "0"},
         {"id": "wb_spiegel", "type": "bool", "initial_value": "false"},
         {"id": "wb_flip", "type": "bool", "initial_value": "true"},     # 4.4: in the case the camera is upside down
@@ -2812,9 +2831,12 @@ UITLEG = {
                        "signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
-    "p_soft": ("ECHT", "Software (gastmodus): start een ander programma van de micro-SD en kom daarna terug. De lijst toont de "
-                       ".BIN-bestanden in de map /APPS op de kaart (naam, project, bouwdatum, grootte; groen = staat al in het "
-                       "gastvak). Tik een programma aan en dan START: is het nog niet in het gastvak, dan schrijft M.A.R.S. het "
+    "p_soft": ("ECHT", "Gasten (gastmodus; via HOOFDMENU > GASTEN of INSTELLINGEN > GASTEN): start een ander programma van "
+                       "de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart: GAST 1 "
+                       "SPELLETJESBOX (9 spellen), GAST 2 WACHTPOST (klok, wekker, kubustimer, weer), GAST 3 WACHTER "
+                       "(laserstraal, beweging, warmte), GAST 4 LAB (proefjes); onbekende programma's krijgen hun bestandsnaam, "
+                       "of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het "
+                       "gastvak. Tik een gast aan en dan START: is hij nog niet in het gastvak, dan schrijft M.A.R.S. hem "
                        "eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in "
                        "het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start "
                        "M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via "
