@@ -296,7 +296,7 @@ page("p_hoofd", w, on_load=[{"lambda": Lambda(UIT_VENSTER + "lv_obj_add_flag(o, 
                                               "lv_label_set_text((lv_obj_t *) id(hm_uit_t), \"M.A.R.S. 14 UITZETTEN?\");")}])
 
 # ---------------------------------------------------------------- SLAAP: black page, tap = screen on + back
-page("p_slaap", [knop(0, 0, 480, 320, ZW, [label("TIK OM WAKKER TE WORDEN", 0, 0, "f15", 0x222230, "CENTER")],
+page("p_slaap", [knop(0, 0, 480, 320, ZW, [label("TIK OF DRUK OP DE AAN/UIT-KNOP OM WAKKER TE WORDEN", 0, 0, "f15", 0x222230, "CENTER")],
                       r=0, pressed={"bg_color": hexc(ZW)},
                       actie=[{"lambda": Lambda(SCHERM_AAN + "id(lv)->show_page(id(huidige), LV_SCR_LOAD_ANIM_NONE, 0);")}])])
 
@@ -2192,8 +2192,46 @@ lv_label_set_text(id(sr_status), b);
 lv_obj_set_style_bg_color((lv_obj_t *) id(sr_stop), st == 0 ? lv_color_hex(0x555566) : lv_color_hex(0xCC6666), 0);
 """
 
+# PWR button: the AXP2101 latches a short press (released within ~1 s) in IRQ status 2 (0x49) bit 3; enable it in
+# 0x41 bit 3, clear by writing 1. Polled every 50 ms. Awake: 2 short presses within 0,8 s = sleep (as SLAAP).
+# Asleep: 1 press = screen on, back to the page we were on (the first second after falling asleep is ignored).
+PWR_KNOP = f"""static bool klaar = false;
+static uint32_t eerste = 0, slaap_t = 0;
+uint8_t r, v = 0;
+if (!klaar) {{
+  r = 0x41;
+  if (id(i2c_bus)->write_readv(0x34, &r, 1, &v, 1) != i2c::ERROR_OK) return;
+  uint8_t aan[2] = {{0x41, (uint8_t) (v | 0x08)}};   // short-press IRQ on
+  uint8_t wis[2] = {{0x49, 0x0F}};                   // clear old key events
+  id(i2c_bus)->write_readv(0x34, aan, 2, nullptr, 0);
+  id(i2c_bus)->write_readv(0x34, wis, 2, nullptr, 0);
+  klaar = true;
+  ESP_LOGI("pwr", "PWR button: short press via AXP2101 (0x41 was 0x%02X)", v);
+  return;
+}}
+r = 0x49;
+if (id(i2c_bus)->write_readv(0x34, &r, 1, &v, 1) != i2c::ERROR_OK || !(v & 0x08)) return;
+uint8_t wis[2] = {{0x49, 0x0F}};
+id(i2c_bus)->write_readv(0x34, wis, 2, nullptr, 0);
+uint32_t nu = millis();
+ESP_LOGI("pwr", "PWR button: short press");
+if (id(p_slaap)->is_showing()) {{
+  if (nu - slaap_t < 1000) return;
+  eerste = 0;
+  {SCHERM_AAN.replace(chr(10), chr(10) + "  ")}id(lv)->show_page(id(huidige), LV_SCR_LOAD_ANIM_NONE, 0);
+  return;
+}}
+if (eerste != 0 && nu - eerste < 800) {{
+  eerste = 0;
+  slaap_t = nu;
+  auto c = id(backlight).turn_off();
+  c.perform();
+  id(lv)->show_page({[p['id'] for p in PAGES].index('p_slaap')}, LV_SCR_LOAD_ANIM_NONE, 0);
+}} else eerste = nu;
+"""
+
 # WIFI page: current network, list of found networks, messages
-wf_lambda = f"""std::string nu = mars_wifi::huidig();
+wf_lambda =f"""std::string nu = mars_wifi::huidig();
 if (!nu.empty()) mars_wifi::herstel_route();   // after a network switch: default route back on the station
 char b[80];
 if (nu.empty()) snprintf(b, sizeof(b), "NIET VERBONDEN");
@@ -2730,6 +2768,9 @@ config = {
             "if (lv_display_get_inactive_time(nullptr) < (uint32_t) id(slaap_min) * 60000u) return;\n"
             "auto c = id(backlight).turn_off();\nc.perform();\n"
             f"id(lv)->show_page({[p['id'] for p in PAGES].index('p_slaap')}, LV_SCR_LOAD_ANIM_NONE, 0);")}]},
+        # PWR button (via the AXP2101): 2x quickly = screen asleep, 1x while asleep = awake (holding ~6 s = off,
+        # done by the chip itself)
+        {"interval": "50ms", "then": [{"lambda": Lambda(PWR_KNOP)}]},
         {"interval": "500ms", "then": [{"if": {"condition": {"lvgl.page.is_showing": "p_stream"},
                                                "then": [{"lambda": Lambda(sr_lambda)}]}}]},
         {"interval": "2s", "then": [{"lambda": Lambda("mars_wifi::bewaak();")}]},   # open network: no power save, route OK
@@ -2848,7 +2889,7 @@ UITLEG = {
     "p_hoofd": ("MENU", "Startscherm. Vier hoofdgroepen plus rij 5 MODI: één tik start het programma MODI "
                         "(spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven "
                         "de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; "
-                        "meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
+                        "meten en registreren gaan door; ook 2x snel op de AAN/UIT-knop drukken, 1x drukken = wakker), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
                         "ingedrukt houden) en het aantal werkende zintuigen."),
     "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
