@@ -1,0 +1,515 @@
+# =====================================================================
+#  M.A.R.S. 14 - GAST 2: WACHTPOST (desk / bedside clock)
+#  KLOK (time, date, moon, inside climate, CO2, air pressure + outlook, sunrise/sunset Geleen),
+#  KUBUSTIMER (lay it on a side = 5/10/25 min), WEKKER (shake = snooze), WEER (graphs, history on the SD),
+#  INSTELLINGEN (brightness, night mode, hourly chime, sound). Logic + drawing: wacht.h; hardware: basis.yaml.
+#  Settings: own NVS namespace "mars_wacht". Time from the PCF85063 RTC (set by M.A.R.S. via Home Assistant).
+#
+#  Build:  esphome compile wachtpost.yaml
+#  File:   .esphome/build/mars-wacht/build/firmware.ota.bin  ->  /APPS/WACHT.BIN
+# =====================================================================
+packages:
+  basis: !include basis.yaml
+
+esphome:
+  name: mars-wacht
+  friendly_name: M.A.R.S. 14 wachtpost
+  includes: [gast.h, wacht.h]
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            wacht::Ui u;
+            u.klok = (lv_obj_t *) id(k_doek);
+            u.timer = (lv_obj_t *) id(t_doek);
+            u.wekker = (lv_obj_t *) id(w_doek);
+            u.weer = (lv_obj_t *) id(r_doek);
+            u.datum = (lv_obj_t *) id(k_datum);
+            u.tA = (lv_obj_t *) id(k_tA);
+            u.tB = (lv_obj_t *) id(k_tB);
+            u.tC = (lv_obj_t *) id(k_tC);
+            u.tD = (lv_obj_t *) id(k_tD);
+            u.kB = (lv_obj_t *) id(k_kB);
+            u.kC = (lv_obj_t *) id(k_kC);
+            u.t_start = (lv_obj_t *) id(t_start_t);
+            u.t_kubus = (lv_obj_t *) id(t_kubus_t);
+            u.t_info = (lv_obj_t *) id(t_info);
+            u.w_aan = (lv_obj_t *) id(w_aan_t);
+            u.w_dagen = (lv_obj_t *) id(w_dagen_t);
+            u.w_info = (lv_obj_t *) id(w_info);
+            u.weer_tekst = (lv_obj_t *) id(r_tekst);
+            u.weer_bereik = (lv_obj_t *) id(r_bereik_t);
+            u.weer_schaal[0] = (lv_obj_t *) id(r_s0);
+            u.weer_schaal[1] = (lv_obj_t *) id(r_s1);
+            u.weer_schaal[2] = (lv_obj_t *) id(r_s2);
+            u.weer_schaal[3] = (lv_obj_t *) id(r_s3);
+            u.i_helder = (lv_obj_t *) id(i_helder_t);
+            u.i_nacht = (lv_obj_t *) id(i_nacht_t);
+            u.i_uur = (lv_obj_t *) id(i_uur_t);
+            u.i_geluid = (lv_obj_t *) id(i_geluid_t);
+            u.al_ov = (lv_obj_t *) id(al_ov);
+            u.al_titel = (lv_obj_t *) id(al_titel);
+            u.al_tekst = (lv_obj_t *) id(al_tekst);
+            wacht::post().koppel(u, id(rtc), id(temp_s), id(rv_s), id(co2_s), id(druk_s), id(backlight),
+                                 id(kaart), id(spk), id(pa));
+
+i2c:
+  # bus B: only the SCD40 (max 100 kHz), header pin 21 = GPIO47 SDA-B, pin 23 = GPIO48 SCL-B
+  - id: i2c_b
+    sda: GPIO47
+    scl: GPIO48
+    frequency: 100kHz
+
+mars_sd:
+  id: kaart
+
+time:
+  - platform: pcf85063
+    id: rtc
+    i2c_id: i2c_bus
+    timezone: Europe/Amsterdam
+
+sensor:
+  - platform: dps310
+    i2c_id: i2c_bus
+    address: 0x77
+    update_interval: 10s
+    pressure: {id: druk_s, accuracy_decimals: 2}
+    temperature: {id: dps_t, internal: true}
+  - platform: scd4x
+    i2c_id: i2c_b
+    update_interval: 5s
+    ambient_pressure_compensation_source: druk_s
+    co2: {id: co2_s}
+    temperature: {id: scd_t, internal: true}
+    humidity: {id: scd_rv, internal: true}
+  - platform: sht4x
+    i2c_id: i2c_bus
+    address: 0x44
+    update_interval: 10s
+    # self-heating in the case (as M.A.R.S.): a guest always starts warm, so the full -3,3 °C at once
+    temperature:
+      id: temp_s
+      accuracy_decimals: 2
+      filters:
+        - lambda: return x - 3.3f;
+    humidity:
+      id: rv_s
+      accuracy_decimals: 1
+      filters:
+        - lambda: |-
+            float tr = id(temp_s).get_raw_state(), tc = id(temp_s).state;
+            if (isnan(tr) || isnan(tc)) return x;
+            auto es = [](float t) { return 6.112f * expf(17.62f * t / (243.12f + t)); };
+            return std::min(100.0f, x * es(tr) / es(tc));
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: wacht::post().stap(id(imu_ax).state, id(imu_ay).state, id(imu_az).state);
+
+lvgl:
+  id: lv
+  displays: [scherm]
+  touchscreens: [touch]
+  rotation: 90
+  buffer_size: 25%
+  default_font: f15
+  bg_color: 0x000000
+  theme:
+    obj: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    button: {border_width: 0, pad_all: 0, shadow_width: 0, outline_width: 0}
+    label: {pad_all: 0}
+  # alarm / timer overlay above every page
+  top_layer:
+    widgets:
+      - obj:
+          id: al_ov
+          hidden: true
+          x: 0
+          y: 0
+          width: 480
+          height: 320
+          bg_color: 0x000000
+          bg_opa: 92%
+          border_width: 4
+          border_color: 0xFFCC66
+          radius: 0
+          scrollable: false
+          widgets:
+            - label: {id: al_titel, text: "GOEDEMORGEN", text_font: f44, text_color: 0xFFCC66, align: TOP_MID, y: 40}
+            - label: {id: al_tekst, text: "", text_font: f24, text_color: 0xFFFFFF, align: TOP_MID, y: 110}
+            - button:
+                align: TOP_MID
+                y: 170
+                width: 300
+                height: 100
+                radius: 50
+                bg_color: 0xCC6666
+                pressed: {bg_color: 0xFFFFFF}
+                widgets:
+                  - label: {text: "STOP", text_font: f44, text_color: 0x000000, align: CENTER}
+                on_click:
+                  - lambda: wacht::post().alarm_stop();
+  pages:
+    # ================================================================ KLOK
+    - id: p_klok
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wacht::post().pagina(0);
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC99CC, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "WACHTPOST", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TIMER", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_timer
+        - button:
+            x: 0
+            y: 126
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0xFFCC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "WEKKER", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_wekker
+        - button:
+            x: 0
+            y: 190
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "WEER", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_weer
+        - button:
+            x: 0
+            y: 254
+            width: 74
+            height: 66
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "INSTEL-\nLINGEN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_instel
+        - canvas: {id: k_doek, x: 80, y: 62, width: 396, height: 254}
+        - label: {id: k_datum, text: "", text_font: f24, text_color: 0xFFFFFF, text_align: CENTER, width: 340, x: 80, y: 196}
+        - label: {text: "BINNEN", text_color: 0xFFCC99, x: 96, y: 227}
+        - label: {id: k_tA, text: "", text_font: f24, text_color: 0xFFFFFF, x: 96, y: 243}
+        - label: {id: k_kB, text: "CO2", text_color: 0x66CC66, x: 300, y: 227}
+        - label: {id: k_tB, text: "", text_font: f24, text_color: 0xFFFFFF, x: 300, y: 243}
+        - label: {id: k_kC, text: "LUCHTDRUK", text_color: 0x9999FF, x: 96, y: 271}
+        - label: {id: k_tC, text: "", text_font: f24, text_color: 0xFFFFFF, x: 96, y: 287}
+        - label: {text: "ZON OP  ·  ONDER (GELEEN)", text_color: 0xCC99CC, x: 300, y: 271}
+        - label: {id: k_tD, text: "", text_font: f24, text_color: 0xFFFFFF, x: 300, y: 287}
+
+    # ================================================================ KUBUSTIMER
+    - id: p_timer
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wacht::post().pagina(1);
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0x9999FF, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "KUBUSTIMER", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 48
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: t_start_t, text: "START", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().timer_start();
+        - button:
+            x: 0
+            y: 114
+            width: 74
+            height: 48
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "+1 MIN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().timer_plus(60);
+        - button:
+            x: 0
+            y: 166
+            width: 74
+            height: 48
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "-1 MIN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().timer_plus(-60);
+        - button:
+            x: 0
+            y: 218
+            width: 74
+            height: 48
+            radius: 0
+            bg_color: 0xFFCC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: t_kubus_t, text: "KUBUS\nAAN", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().timer_kubus();
+        - button:
+            x: 0
+            y: 270
+            width: 74
+            height: 50
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "KLOK", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_klok
+        - canvas: {id: t_doek, x: 80, y: 62, width: 396, height: 216}
+        - label: {id: t_info, text: "", text_color: 0xCC99CC, text_align: CENTER, long_mode: WRAP, width: 396, x: 80, y: 282}
+
+    # ================================================================ WEKKER
+    - id: p_wekker
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wacht::post().pagina(2);
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xFFCC66, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xFFCC66, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xFFCC66, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xFFCC66, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "WEKKER", text_font: f44, text_color: 0xFFCC66, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0xFFCC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: w_aan_t, text: "WEKKER\nUIT", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().wekker_aan();
+        - button:
+            x: 0
+            y: 126
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: w_dagen_t, text: "ELKE\nDAG", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().wekker_dagen();
+        - button:
+            x: 0
+            y: 190
+            width: 74
+            height: 60
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TEST", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().wekker_test();
+        - button:
+            x: 0
+            y: 254
+            width: 74
+            height: 66
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "KLOK", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_klok
+        - canvas:
+            id: w_doek
+            x: 80
+            y: 62
+            width: 396
+            height: 184
+            clickable: true
+            on_press:
+              - lambda: |-
+                  int x, y;
+                  lcars::tikpunt((lv_obj_t *) id(w_doek), x, y);
+                  wacht::post().wekker_tik(x, y);
+        - label: {id: w_info, text: "", text_color: 0xCC99CC, text_align: CENTER, long_mode: WRAP, width: 396, x: 80, y: 256}
+
+    # ================================================================ WEER & LUCHT
+    - id: p_weer
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wacht::post().pagina(3);
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xCC99CC, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "WEER & LUCHT", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - button:
+            x: 0
+            y: 62
+            width: 74
+            height: 90
+            radius: 0
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: r_bereik_t, text: "BEREIK\n12 UUR", text_color: 0x000000, text_align: RIGHT, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lambda: wacht::post().weer_bereik();
+        - obj: {x: 0, y: 156, width: 74, height: 94, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - button:
+            x: 0
+            y: 254
+            width: 74
+            height: 66
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "KLOK", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_klok
+        - canvas: {id: r_doek, x: 80, y: 62, width: 396, height: 200}
+        - label: {text: "LUCHTDRUK", text_color: 0x9999FF, align: TOP_RIGHT, x: -8, y: 64}
+        - label: {id: r_s0, text: "", text_color: 0x9999FF, x: 84, y: 64}
+        - label: {id: r_s1, text: "", text_color: 0x9999FF, x: 84, y: 148}
+        - label: {text: "CO2", text_color: 0x66CC66, align: TOP_RIGHT, x: -8, y: 180}
+        - label: {id: r_s2, text: "", text_color: 0x66CC66, x: 84, y: 180}
+        - label: {id: r_s3, text: "", text_color: 0x66CC66, x: 84, y: 244}
+        - label: {id: r_tekst, text: "", text_font: f24, text_color: 0xFFFFFF, long_mode: WRAP, width: 396, x: 80, y: 266}
+
+    # ================================================================ INSTELLINGEN
+    - id: p_instel
+      bg_color: 0x000000
+      scrollable: false
+      on_load:
+        - lambda: wacht::post().pagina(4);
+      widgets:
+        - obj: {x: 0, y: 0, width: 74, height: 58, bg_color: 0xFFCC99, radius: 30, clickable: false, scrollable: false}
+        - obj: {x: 0, y: 29, width: 74, height: 29, bg_color: 0xFFCC99, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 40, y: 0, width: 34, height: 58, bg_color: 0xFFCC99, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xFFCC99, radius: 0, clickable: false, scrollable: false}
+        - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
+        - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
+        - label: {text: "INSTELLINGEN", text_font: f44, text_color: 0xFFCC99, align: TOP_RIGHT, x: -4, y: 14}
+        - obj: {x: 0, y: 62, width: 74, height: 188, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
+        - button:
+            x: 0
+            y: 254
+            width: 74
+            height: 66
+            radius: 0
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "KLOK", text_color: 0x000000, align: BOTTOM_RIGHT, x: -6, y: -4}
+            on_click:
+              - lvgl.page.show: p_klok
+        - button:
+            x: 86
+            y: 66
+            width: 390
+            height: 44
+            radius: 22
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: i_helder_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wacht::post().instel_helder();
+        - button:
+            x: 86
+            y: 116
+            width: 390
+            height: 44
+            radius: 22
+            bg_color: 0xCC99CC
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: i_nacht_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wacht::post().instel_nacht();
+        - button:
+            x: 86
+            y: 166
+            width: 390
+            height: 44
+            radius: 22
+            bg_color: 0xFFCC66
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: i_uur_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wacht::post().instel_uur();
+        - button:
+            x: 86
+            y: 216
+            width: 390
+            height: 44
+            radius: 22
+            bg_color: 0xFFCC99
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {id: i_geluid_t, text: "", text_font: f24, text_color: 0x000000, align: LEFT_MID, x: 20}
+            on_click:
+              - lambda: wacht::post().instel_geluid();
+        - button:
+            x: 86
+            y: 268
+            width: 390
+            height: 44
+            radius: 22
+            bg_color: 0xCC6666
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TERUG NAAR M.A.R.S.", text_font: f24, text_color: 0x000000, align: CENTER}
+            on_click:
+              - lambda: id(gast)->terug_naar_mars();
