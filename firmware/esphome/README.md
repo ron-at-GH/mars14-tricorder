@@ -30,7 +30,7 @@ Without the private `tools/ha_entiteiten.py` the generator uses the made-up enti
 | `vl53l1x` | Laser ToF: distance mode and timing budget on the fly, region of interest (narrow / wide beam), signal threshold, ambient light, glitch recovery, soft reset at start-up, two-point calibration (`scale`, `offset`). |
 | `qmc5883p` | Compass (ESPHome only ships the QMC5883L): on-device hard/soft-iron calibration over the six sides (motion sensor), configurable mounting axes (`forward`, `up`) and tilt compensation with the IMU. |
 | `mars_audio` | ES8311 microphone and speaker: recorder, tone generator, spectrum analyser, sound level, tuner, internet radio, siren. |
-| `mars_files` | File page for the micro-SD at `http://<device>/sd` (list, download, delete; upload programs for the guest mode into `/APPS`). |
+| `mars_files` | File page for the micro-SD at `http://<device>/sd` (list with date and time, newest first; download, delete; upload programs for the guest mode into `/APPS`). |
 | `mars_gast` | Guest mode: start another program from the micro-SD and come back (see below). |
 
 ## Guest mode (SOFTWARE)
@@ -38,7 +38,7 @@ Without the private `tools/ha_entiteiten.py` the generator uses the made-up enti
 The 16 MB flash has two OTA app slots of 7.75 MB (`app0` at 0x10000, `app1` at 0x7D0000; M.A.R.S. itself is ~2.1 MB).
 The slot M.A.R.S. runs from is *home*, the other one is the *guest slot*.
 
-- **INSTELLINGEN > SOFTWARE** lists `/APPS/*.BIN` on the micro-SD (8.3 names: the card is mounted without long file names).
+- **INSTELLINGEN > SOFTWARE** lists `/APPS/*.BIN` on the micro-SD (names of at most 8 characters, so guests without long file names see them too).
   Pick one and press START: when exactly that build (ELF sha256 in the app descriptor) is not yet in the guest slot,
   it is written there with `esp_ota_begin/write/end` (progress bar), then `esp_ota_set_boot_partition` and a restart.
   When it is already there, the restart is immediate.
@@ -53,6 +53,13 @@ The slot M.A.R.S. runs from is *home*, the other one is the *guest slot*.
   **not** `firmware.factory.bin` (refused: it starts with the bootloader). Guests should be built with the same ESPHome /
   ESP-IDF version (they share the NVS partition).
 - Test guest: [`../gast/programma-b.yaml`](../gast/programma-b.yaml) ("Hallo, ik ben programma B" + TERUG).
+
+## Saved files
+
+Measurements saved to the micro-SD (`/MARS14`) carry the date and time in their name, e.g. `IR_2026-11-30_14-32-05.BMP`,
+`REG_…`, `GRAF_…`, `SPEC_…` (long file names are on, `mars_audio`), and every CSV starts with a line
+`# opgeslagen 2026-11-30 14:32:05`. The clock comes from Home Assistant or, without Wi-Fi, from the PCF85063 RTC (read at
+boot). While the clock is not set, files get the old numbered names (`IR001.BMP`). Recordings keep their slot names `M1.WAV`…`M6.WAV`.
 
 ## Wi-Fi and Home Assistant
 

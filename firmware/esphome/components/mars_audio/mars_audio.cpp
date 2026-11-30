@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <cerrno>
+#include <ctime>
 #include <sys/stat.h>
 
 #include "driver/sdmmc_host.h"
@@ -615,25 +616,68 @@ bool MarsAudio::slot_delete(int slot) {
   return remove(this->slot_path_(slot).c_str()) == 0;
 }
 
+// ---------------------------------------------------------------- date/time stamp for file names
+// the clock counts as set from 2025 on (HA time sync, or the PCF85063 RTC read at boot)
+static bool clock_set(struct tm *t) {
+  time_t now = time(nullptr);
+  localtime_r(&now, t);
+  return t->tm_year + 1900 >= 2025;
+}
+
+std::string MarsAudio::stamp_line(const char *word) {
+  struct tm t;
+  if (!clock_set(&t)) return "";
+  char b[64];
+  strftime(b, sizeof(b), "%Y-%m-%d %H:%M:%S", &t);
+  return std::string("# ") + word + " " + b + "\n";
+}
+
+std::string MarsAudio::new_file(const char *prefix, const char *ext, std::string *kort) const {
+  auto vrij = [&](const std::string &basis) {
+    struct stat st;
+    if (ext != nullptr) return stat((basis + "." + ext).c_str(), &st) != 0;
+    return stat((basis + ".BMP").c_str(), &st) != 0 && stat((basis + ".CSV").c_str(), &st) != 0;
+  };
+  std::string basis;
+  struct tm t;
+  if (clock_set(&t)) {
+    char b[32], k[16];
+    strftime(b, sizeof(b), "_%Y-%m-%d_%H-%M-%S", &t);
+    strftime(k, sizeof(k), " %H:%M:%S", &t);
+    basis = this->dir_ + "/" + prefix + b;
+    if (!vrij(basis)) {   // twice in the same second: _2, _3, ...
+      for (int i = 2; i < 100; i++)
+        if (vrij(basis + "_" + std::to_string(i))) { basis += "_" + std::to_string(i); break; }
+    }
+    if (kort != nullptr) *kort = std::string(prefix) + k;
+  } else {
+    char b[16];
+    for (int i = 1; i < 1000; i++) {
+      snprintf(b, sizeof(b), "%s%03d", prefix, i);
+      basis = this->dir_ + "/" + b;
+      if (vrij(basis)) break;
+    }
+    if (kort != nullptr) *kort = b;
+  }
+  return ext != nullptr ? basis + "." + ext : basis;
+}
+
 // ---------------------------------------------------------------- analyser snapshot (CSV)
 bool MarsAudio::save_spectrum() {
   if (!this->sd_ok_) return false;
-  char p[40];
-  struct stat st;
-  int i = 1;
-  for (; i < 1000; i++) {
-    snprintf(p, sizeof(p), "%s/SPEC%03d.CSV", this->dir_.c_str(), i);
-    if (stat(p, &st) != 0) break;
-  }
+  std::string kort;
+  std::string pad = this->new_file("SPEC", "CSV", &kort);
+  const char *p = pad.c_str();
   FILE *f = fopen(p, "w");
   if (f == nullptr) return false;
+  fputs(stamp_line("opgeslagen").c_str(), f);
   fprintf(f, "band,van_hz,tot_hz,niveau_0_100\n");
   for (int b = 0; b < N_BANDS; b++)
     fprintf(f, "%d,%.0f,%.0f,%.1f\n", b + 1, 50.0f * powf(400.0f, (float) b / N_BANDS),
             50.0f * powf(400.0f, (float) (b + 1) / N_BANDS), this->bands_[b]);
   fprintf(f, "piek_hz,%.1f\nniveau_db,%.1f\n", this->peak_hz_, this->level_db_);
   fclose(f);
-  this->last_saved_ = p + this->dir_.size() + 1;
+  this->last_saved_ = kort;
   ESP_LOGI(TAG, "spectrum saved to %s", p);
   return true;
 }
@@ -641,14 +685,11 @@ bool MarsAudio::save_spectrum() {
 // ---------------------------------------------------------------- registratie (CSV)
 bool MarsAudio::log_start(const char *header) {
   if (!this->sd_ok_ || this->log_file_ != nullptr) return false;
-  char p[40];
-  for (int i = 1; i < 1000; i++) {
-    snprintf(p, sizeof(p), "%s/REG%03d.CSV", this->dir_.c_str(), i);
-    struct stat st;
-    if (stat(p, &st) != 0) break;
-  }
+  std::string pad = this->new_file("REG", "CSV", &this->log_short_);
+  const char *p = pad.c_str();
   this->log_file_ = fopen(p, "w");
   if (this->log_file_ == nullptr) return false;
+  fputs(stamp_line("gestart").c_str(), this->log_file_);
   fputs(header, this->log_file_);
   fputc('\n', this->log_file_);
   fflush(this->log_file_);

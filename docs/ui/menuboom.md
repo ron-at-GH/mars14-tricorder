@@ -73,7 +73,7 @@ Instellingen, bewaard na herstart: HELDERHEID (10–100 %), SLAAPTIJD (scherm ui
 
 ### WIFI  • echt
 
-Wifi: bovenaan het netwerk waarop M.A.R.S. nu zit. ZOEKEN toont de 6 sterkste netwerken met signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi).
+Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon (onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop hij nu zit (THUIS, HOTSPOT TELEFOON of OPEN); in de elleboog staat dan WIFI, TEL of OPEN met het signaal. Op de hotspot kijkt hij elke 3 minuten of het thuisnetwerk er is en schakelt dan vanzelf terug (een spelende radio stopt dan even). ZOEKEN toont de 6 sterkste netwerken met signaal en BEKEND, OPEN of SLOT. Tik een BEKEND netwerk om ernaar over te schakelen. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi).
 
 - Knoppen: ZOEKEN, INTERNETTEST, THUIS
 
@@ -134,13 +134,13 @@ Kies hoe je meet: live in grote getallen, als lopende grafiek of als registratie
 
 ### 2.3 · REGISTRATIE  • echt
 
-Langdurig meten naar de micro-SD. Stel DUUR en INTERVAL in met - en +, tik START. Elke meting wordt een regel in REGnnn.CSV met de kolommen van de keuze in 2.1 (vastgelegd bij START); stopt vanzelf na de gekozen duur. De rode balk in het hoofdmenu toont een lopende registratie. ACCU toont USB of de geschatte accuduur; is de duur langer dan de accu en zit er geen USB in, dan weigert START met SLUIT M.A.R.S. 14 AAN OP EEN VASTE VOEDING (tijdens een registratie volgt een waarschuwing). NAAR HA (aan/uit): elke meting gaat dan ook naar Home Assistant (event esphome.mars14_meting, bijvoorbeeld voor een automatisering of het logboek). ZUINIG (aan/uit): de sensoren meten minder vaak (klimaat elke 10 s, camera 1x per seconde, laser 1x per seconde), zodat de accu langer meegaat.
+Langdurig meten naar de micro-SD. Stel DUUR en INTERVAL in met - en +, tik START. Elke meting wordt een regel in REG_<datum>_<tijd>.CSV met de kolommen van de keuze in 2.1 (vastgelegd bij START); stopt vanzelf na de gekozen duur. De rode balk in het hoofdmenu toont een lopende registratie. ACCU toont USB of de geschatte accuduur; is de duur langer dan de accu en zit er geen USB in, dan weigert START met SLUIT M.A.R.S. 14 AAN OP EEN VASTE VOEDING (tijdens een registratie volgt een waarschuwing). NAAR HA (aan/uit): elke meting gaat dan ook naar Home Assistant (event esphome.mars14_meting, bijvoorbeeld voor een automatisering of het logboek). ZUINIG (aan/uit): de sensoren meten minder vaak (klimaat elke 10 s, camera 1x per seconde, laser 1x per seconde), zodat de accu langer meegaat.
 
 - Knoppen: NAAR HA, ZUINIG, -, +, START
 
 ### 2.4 · GRAFIEK  • echt
 
-Lopende grafiek van de eerste drie gekozen grootheden (2.1), elk met een eigen schaal. Elke 5 s wordt alles in het geheugen bewaard (het laatste uur, ook als dit scherm dicht is). 5 / 15 / 60 MIN kiest het venster, PAUZE stopt het bijhouden, MIN/MAX toont het bereik in de pillen, EXPORT schrijft het venster als GRAFnnn.CSV naar de micro-SD.
+Lopende grafiek van de eerste drie gekozen grootheden (2.1), elk met een eigen schaal. Elke 5 s wordt alles in het geheugen bewaard (het laatste uur, ook als dit scherm dicht is). 5 / 15 / 60 MIN kiest het venster, PAUZE stopt het bijhouden, MIN/MAX toont het bereik in de pillen, EXPORT schrijft het venster als GRAF_<datum>_<tijd>.CSV naar de micro-SD.
 
 - Knoppen: MIN/MAX, EXPORT, 5 MIN, 15 MIN, 60 MIN, PAUZE
 
@@ -171,7 +171,7 @@ Toongenerator via het luidsprekertje: SINUS, BLOK, RUIS of SWEEP (100 Hz → 10 
 
 ### 3.3 · ANALYSER  • echt
 
-Live geluidsspectrum (48 banden) met piekfrequentie en niveau. PAUZE zet het beeld stil, OPSLAAN schrijft het spectrum naar SPECnnn.CSV. PIEK VAST laat per band een wit streepje op de hoogste waarde staan (zakt langzaam terug), LOG / LIN wisselt de schaal (dB of lineair). NAAR TOON opent de toongenerator op de gemeten piekfrequentie. GEHOOR-MASKER tekent de gehoordrempel (wit: zachter hoor je niet) en de maskeerdrempel (oranje: een harde toon verbergt zachtere tonen ernaast); balkjes daaronder worden grijs = wel aanwezig, maar onhoorbaar (alleen in LOG).
+Live geluidsspectrum (48 banden) met piekfrequentie en niveau. PAUZE zet het beeld stil, OPSLAAN schrijft het spectrum naar SPEC_<datum>_<tijd>.CSV. PIEK VAST laat per band een wit streepje op de hoogste waarde staan (zakt langzaam terug), LOG / LIN wisselt de schaal (dB of lineair). NAAR TOON opent de toongenerator op de gemeten piekfrequentie. GEHOOR-MASKER tekent de gehoordrempel (wit: zachter hoor je niet) en de maskeerdrempel (oranje: een harde toon verbergt zachtere tonen ernaast); balkjes daaronder worden grijs = wel aanwezig, maar onhoorbaar (alleen in LOG).
 
 - Gaat naar: 3.2 · TOONGENERATOR
 - Knoppen: PIEKVAST, LOG /LIN, GEHOOR-MASKER, PAUZE, OPSLAAN
@@ -209,7 +209,7 @@ Laserafstandmeter (VL53L1X, tot ±4 m). Bovenaan een zijaanzicht op schaal: M.A.
 
 ### 4.4 · WARMTEBEELD  • echt
 
-Warmtebeeld van de MLX90640 (32 × 24 punten, vloeiend vergroot). Kruisje = MIDDEN-waarde; rechts de kleurenschaal met hoogste en laagste temperatuur. SPIEGEL en OMDRAAIEN zetten het beeld de goede kant op; OPSLAAN bewaart IRnnn.BMP (plaatje) en IRnnn.CSV (alle temperaturen).
+Warmtebeeld van de MLX90640 (32 × 24 punten, vloeiend vergroot). Kruisje = MIDDEN-waarde; rechts de kleurenschaal met hoogste en laagste temperatuur. SPIEGEL en OMDRAAIEN zetten het beeld de goede kant op; OPSLAAN bewaart IR_<datum>_<tijd>.BMP (plaatje) en .CSV (alle temperaturen).
 
 - Knoppen: SPIEGEL, OMDRAAIEN, OPSLAAN
 
@@ -300,11 +300,13 @@ Welke sensor welk scherm voedt. • aangesloten · ◐ ligt klaar · ○ onderwe
 
 | Bestand | Komt van | Inhoud |
 |---|---|---|
-| `REGnnn.CSV` | 2.3 REGISTRATIE | één regel per interval: tijd + de grootheden gekozen in 2.1 |
-| `GRAFnnn.CSV` | 2.4 GRAFIEK → EXPORT | het getoonde venster (5/15/60 min), één regel per 5 s |
-| `SPECnnn.CSV` | 3.3 ANALYSER → OPSLAAN | 48 frequentiebanden met niveau, piek en dB |
-| `M1.WAV` … `M6.WAV` | 3.1 RECORDER | geluidsopnames per geheugenblok |
-| `IRnnn.BMP` | 4.4 WARMTEBEELD → OPSLAAN | het warmtebeeld als plaatje (320 × 240 + kleurenschaal) |
-| `IRnnn.CSV` | 4.4 WARMTEBEELD → OPSLAAN | alle 768 temperaturen (24 regels × 32), met min/max/midden |
+| `REG_<datum>_<tijd>.CSV` | 2.3 REGISTRATIE | één regel per interval: tijd + de grootheden gekozen in 2.1 |
+| `GRAF_<datum>_<tijd>.CSV` | 2.4 GRAFIEK → EXPORT | het getoonde venster (5/15/60 min), één regel per 5 s |
+| `SPEC_<datum>_<tijd>.CSV` | 3.3 ANALYSER → OPSLAAN | 48 frequentiebanden met niveau, piek en dB |
+| `M1.WAV` … `M6.WAV` | 3.1 RECORDER | geluidsopnames per geheugenblok (vaste namen) |
+| `IR_<datum>_<tijd>.BMP` | 4.4 WARMTEBEELD → OPSLAAN | het warmtebeeld als plaatje (320 × 240 + kleurenschaal) |
+| `IR_<datum>_<tijd>.CSV` | 4.4 WARMTEBEELD → OPSLAAN | alle 768 temperaturen (24 regels × 32), met min/max/midden |
 
-*Ophalen via wifi (een bestandspagina in de browser) komt later; tot dan de kaart in de laptop.*
+Datum en tijd in de naam zien eruit als `IR_2026-11-30_14-32-05.BMP`; elk CSV-bestand begint met een regel `# opgeslagen 2026-11-30 14:32:05` (registratie: `# gestart …`). Is de klok nog niet gelijkgezet (geen wifi en een lege klokbatterij), dan krijgt een bestand het oude volgnummer, zoals `IR001.BMP`.
+
+Ophalen via wifi: `http://<apparaat>/sd` toont alle bestanden met datum en tijd, nieuwste bovenaan, met DOWNLOAD en WIS.

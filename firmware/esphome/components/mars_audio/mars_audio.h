@@ -49,8 +49,8 @@ class MarsAudio : public Component {
   float level_db() const { return this->level_db_; }    // approx. dB SPL (uncalibrated)
   void set_frozen(bool f) { this->frozen_ = f; }
   bool frozen() const { return this->frozen_; }
-  bool save_spectrum();                                // /MARS14/SPECnnn.CSV
-  const std::string &last_saved() const { return this->last_saved_; }
+  bool save_spectrum();                                // /MARS14/SPEC_<date>_<time>.CSV
+  const std::string &last_saved() const { return this->last_saved_; }   // short form for the button
 
   // ---- micro-SD ----
   bool sd_ok() const { return this->sd_ok_; }
@@ -58,6 +58,14 @@ class MarsAudio : public Component {
   float free_mb_cached() const { return this->free_mb_cache_; }   // -1 = not counted yet
   void set_max_rec_s(float s) { this->max_rec_s_ = s; }        // recording limit per slot
   float max_rec_s() const { return this->max_rec_s_; }
+  // ---- date/time stamp for saved files (long file names are on) ----
+  // New free path <dir>/<PREFIX>_2026-11-30_14-32-05.<EXT> from the system clock (HA or the RTC);
+  // while the clock is not set yet (year < 2025) the old numbered name <PREFIX>001.<EXT>.
+  // ext = nullptr: returns the path without extension (checked with ".BMP" and ".CSV").
+  // kort (optional) gets the short form for the screen: "IR 14:32:05" or "IR001".
+  std::string new_file(const char *prefix, const char *ext, std::string *kort = nullptr) const;
+  // "# opgeslagen 2026-11-30 14:32:05\n" (word = "opgeslagen" / "gestart"), "" while the clock is not set
+  static std::string stamp_line(const char *word);
 
   // ---- recorder (slots 1..6 -> /sd/MARS14/M1.WAV ...) ----
   bool rec_start(int slot);
@@ -96,7 +104,8 @@ class MarsAudio : public Component {
   void log_stop();
   bool logging() const { return this->log_file_ != nullptr; }
   int log_lines() const { return this->log_lines_; }
-  const std::string &log_name() const { return this->log_name_; }
+  const std::string &log_name() const { return this->log_name_; }    // file name in /MARS14
+  const std::string &log_short() const { return this->log_short_; }  // short form for the screen
 
  protected:
   void on_audio_(const std::vector<uint8_t> &data);
@@ -175,6 +184,7 @@ class MarsAudio : public Component {
   FILE *log_file_{nullptr};
   int log_lines_{0};
   std::string log_name_;
+  std::string log_short_;
   std::string last_saved_;
 };
 

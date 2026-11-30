@@ -310,27 +310,19 @@ void MLX90640Component::render_rgb565(uint16_t *dst, int w, int h, int stride, f
 static void put16(FILE *f, uint16_t v) { fputc(v & 0xFF, f); fputc(v >> 8, f); }
 static void put32(FILE *f, uint32_t v) { put16(f, v & 0xFFFF); put16(f, v >> 16); }
 
-std::string MLX90640Component::save(const std::string &dir, float lo, float hi, bool mirror_x, bool flip_y) const {
-  if (!this->ready())
-    return "";
-  char p[48];
-  int n = 1;
-  for (; n < 1000; n++) {
-    snprintf(p, sizeof(p), "%s/IR%03d.BMP", dir.c_str(), n);
-    FILE *t = fopen(p, "rb");
-    if (t == nullptr)
-      break;
-    fclose(t);
-  }
-  if (n >= 1000)
-    return "";
+bool MLX90640Component::save(const std::string &basis, float lo, float hi, bool mirror_x, bool flip_y,
+                             const std::string &kop) const {
+  if (!this->ready() || basis.empty())
+    return false;
+  const size_t slash = basis.rfind('/');
+  const std::string naam = slash == std::string::npos ? basis : basis.substr(slash + 1);
 
   // --- BMP: 320x240 image, 8 px gap, 16 px colour scale (hot at the top); 24-bit, rows bottom-up
   static constexpr int IW = 320, IH = 240, GAP = 8, SW = 16, W = IW + GAP + SW;
   static constexpr int ROWB = W * 3;              // 1032, already a multiple of 4
-  FILE *f = fopen(p, "wb");
+  FILE *f = fopen((basis + ".BMP").c_str(), "wb");
   if (f == nullptr)
-    return "";
+    return false;
   setvbuf(f, nullptr, _IOFBF, 4096);
   fputc('B', f);
   fputc('M', f);
@@ -374,11 +366,11 @@ std::string MLX90640Component::save(const std::string &dir, float lo, float hi, 
   ok = (fclose(f) == 0) && ok;
 
   // --- CSV: the raw temperatures (24 lines of 32), plus the settings
-  snprintf(p, sizeof(p), "%s/IR%03d.CSV", dir.c_str(), n);
-  f = fopen(p, "w");
+  f = fopen((basis + ".CSV").c_str(), "w");
   if (f == nullptr)
-    return "";
-  fprintf(f, "# M.A.R.S. 14 warmtebeeld IR%03d, MLX90640 32x24, emissiviteit %.2f, sensor %.2f C\n", n,
+    return false;
+  fputs(kop.c_str(), f);
+  fprintf(f, "# M.A.R.S. 14 warmtebeeld %s, MLX90640 32x24, emissiviteit %.2f, sensor %.2f C\n", naam.c_str(),
           this->emissivity_, this->ta_);
   fprintf(f, "# min %.2f, max %.2f, midden %.2f, kleurbereik %.2f..%.2f, gespiegeld %d, omgedraaid %d\n", this->min_,
           this->max_, this->center_, lo, hi, mirror_x ? 1 : 0, flip_y ? 1 : 0);
@@ -390,10 +382,9 @@ std::string MLX90640Component::save(const std::string &dir, float lo, float hi, 
   }
   ok = (fclose(f) == 0) && ok;
   if (!ok)
-    return "";
-  snprintf(p, sizeof(p), "IR%03d", n);
-  ESP_LOGI(TAG, "thermal image saved as %s/%s.BMP + .CSV", dir.c_str(), p);
-  return p;
+    return false;
+  ESP_LOGI(TAG, "thermal image saved as %s.BMP + .CSV", basis.c_str());
+  return true;
 }
 
 void MLX90640Component::render_scale(uint16_t *dst, int w, int h, int stride) const {

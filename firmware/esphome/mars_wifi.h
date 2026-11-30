@@ -1,6 +1,7 @@
 #pragma once
-// M.A.R.S. 14 - Wi-Fi page helpers: scan for networks and join an OPEN network (not saved: after a restart
-// M.A.R.S. is back on the configured home network). Included in main.cpp via esphome: includes.
+// M.A.R.S. 14 - Wi-Fi helpers: known networks (home + phone hotspot, switch back home), scan, join an OPEN
+// network (not saved: after a restart M.A.R.S. is back on the known networks). Included in main.cpp via
+// esphome: includes.
 
 #include <string>
 #include <vector>
@@ -68,6 +69,76 @@ inline int scan() {
 inline bool &weg() {
   static bool w = false;
   return w;
+}
+
+// Name of the network M.A.R.S. is on now ("" when not connected).
+inline std::string huidig() {
+  if (!esphome::wifi::global_wifi_component->is_connected())
+    return "";
+  char b[esphome::wifi::SSID_BUFFER_SIZE];
+  return esphome::wifi::global_wifi_component->wifi_ssid_to(b);
+}
+
+// ---- known networks (wifi: networks: in the YAML): home = highest priority, others = the phone hotspot ----
+// ESPHome keeps that list protected (and the class is final); the explicit-instantiation idiom below reads it
+// without copying passwords anywhere. Only main.cpp includes this header, so the instantiation happens once.
+template<typename Tag, typename Tag::type M> struct Pak {
+  friend typename Tag::type pak(Tag) { return M; }
+};
+struct StaLijst {
+  using type = esphome::FixedVector<esphome::wifi::WiFiAP> esphome::wifi::WiFiComponent::*;
+  friend type pak(StaLijst);
+};
+struct StaKeuze {
+  using type = int8_t esphome::wifi::WiFiComponent::*;
+  friend type pak(StaKeuze);
+};
+template struct Pak<StaLijst, &esphome::wifi::WiFiComponent::sta_>;
+template struct Pak<StaKeuze, &esphome::wifi::WiFiComponent::selected_sta_index_>;
+
+inline esphome::FixedVector<esphome::wifi::WiFiAP> &bekend() {
+  return esphome::wifi::global_wifi_component->*pak(StaLijst{});
+}
+inline std::string tekst(esphome::StringRef r) { return r.empty() ? std::string() : std::string(r.c_str(), r.size()); }
+
+// index of the home network (highest priority), -1 when no networks are configured
+inline int thuis_index() {
+  auto &l = bekend();
+  int t = -1;
+  for (size_t i = 0; i < l.size(); i++)
+    if (t < 0 || l[i].get_priority() > l[t].get_priority())
+      t = (int) i;
+  return t;
+}
+
+// index of a configured network with this name, -1 when unknown
+inline int bekend_index(const std::string &ssid) {
+  auto &l = bekend();
+  for (size_t i = 0; i < l.size(); i++)
+    if (tekst(l[i].get_ssid()) == ssid)
+      return (int) i;
+  return -1;
+}
+
+// What M.A.R.S. is on: 0 = nothing, 1 = home network, 2 = phone hotspot (other known network), 3 = open network
+// picked on the WIFI page.
+inline int soort() {
+  if (!esphome::wifi::global_wifi_component->is_connected())
+    return 0;
+  if (weg())
+    return 3;
+  int t = thuis_index();
+  return (t >= 0 && tekst(bekend()[t].get_ssid()) == huidig()) ? 1 : 2;
+}
+
+// Connect to configured network i now (home or hotspot; password from the YAML).
+inline void verbind_index(int i) {
+  auto &l = bekend();
+  if (i < 0 || i >= (int) l.size())
+    return;
+  esphome::wifi::global_wifi_component->*pak(StaKeuze{}) = (int8_t) i;
+  esphome::wifi::WiFiAP ap = l[i];
+  esphome::wifi::global_wifi_component->start_connecting(ap);
 }
 
 // Join an open network now (in RAM only). Wi-Fi power save goes off: phone hotspots lost packets with it on.
@@ -223,14 +294,97 @@ inline void test_start() {
   }
 }
 
-// Every 2 s: on a network the user picked, keep power save off and the default route on the station.
-// Lost the open network for 30 s (hotspot off, walked away): restart, so M.A.R.S. is back on the home network
-// (joining an open network replaced the list of known networks in RAM).
+// ---- on the phone hotspot: look for the home network now and then (background task, ~2 s of scanning) ----
+// 0 = idle, 1 = busy, 2 = home network seen, 3 = not seen
+inline volatile int &thuis_zoek() {
+  static volatile int s = 0;
+  return s;
+}
+inline char *thuis_naam() {
+  static char b[33];
+  return b;
+}
+inline void thuis_task(void *) {
+  wifi_scan_config_t cfg = {};
+  cfg.ssid = reinterpret_cast<uint8_t *>(thuis_naam());   // only the home network answers
+  cfg.show_hidden = false;
+  int r = 3;
+  int8_t best = -127;
+  if (esp_wifi_scan_start(&cfg, true) == ESP_OK) {
+    uint16_t n = 0;
+    esp_wifi_scan_get_ap_num(&n);
+    wifi_ap_record_t rec[4];
+    uint16_t m = n > 4 ? 4 : n;
+    if (m > 0 && esp_wifi_scan_get_ap_records(&m, rec) == ESP_OK)
+      for (uint16_t i = 0; i < m; i++)
+        if (rec[i].rssi > best)
+          best = rec[i].rssi;
+    if (best >= -75)   // a usable signal, not just a glimpse from the street
+      r = 2;
+  }
+  ESP_LOGI("mars_wifi", "on the hotspot, looked for the home network: %s (%d dBm)", r == 2 ? "seen" : "not seen",
+           best);
+  thuis_zoek() = r;
+  vTaskDelete(nullptr);
+}
+
+// Every 2 s.
+// - Open network picked on the WIFI page: keep power save off and the default route on the station; lost for
+//   30 s (hotspot off, walked away): restart, so M.A.R.S. is back on the home network (joining an open network
+//   replaced the list of known networks in RAM).
+// - Phone hotspot: power save off (hotspots lose packets with it), route OK, every 3 min look for the home
+//   network and switch to it when it is there (hotspot left on after coming home).
+// - Home network: power save back to light (the YAML setting).
 inline void bewaak() {
-  static uint32_t laatst_ok = 0;
-  if (!weg())
-    return;
+  static uint32_t laatst_ok = 0, volgende = 0;
   uint32_t nu = esphome::millis();
+  if (!weg()) {
+    int s = soort();
+    if (s == 0) {
+      volgende = 0;
+      return;
+    }
+    wifi_ps_type_t ps = WIFI_PS_NONE;
+    esp_wifi_get_ps(&ps);
+    if (s == 1) {
+      volgende = 0;
+      if (thuis_zoek() != 1)
+        thuis_zoek() = 0;
+      if (ps != WIFI_PS_MIN_MODEM) {
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+        ESP_LOGI("mars_wifi", "home network: wifi power save back to light");
+      }
+      return;
+    }
+    if (ps != WIFI_PS_NONE) {
+      esp_wifi_set_ps(WIFI_PS_NONE);
+      ESP_LOGI("mars_wifi", "phone hotspot: wifi power save off");
+    }
+    herstel_route();
+    int t = thuis_index();
+    if (t < 0)
+      return;
+    if (thuis_zoek() == 2) {
+      thuis_zoek() = 0;
+      volgende = 0;
+      ESP_LOGW("mars_wifi", "home network in reach: leaving the hotspot");
+      verbind_index(t);
+      return;
+    }
+    if (thuis_zoek() == 1)
+      return;
+    if (volgende == 0)
+      volgende = nu + 60000;   // first look one minute after joining the hotspot
+    if ((int32_t) (nu - volgende) >= 0) {
+      volgende = nu + 180000;
+      std::string naam = tekst(bekend()[t].get_ssid());
+      snprintf(thuis_naam(), 33, "%s", naam.c_str());
+      thuis_zoek() = 1;
+      if (xTaskCreate(thuis_task, "mars_thuis", 4096, nullptr, 3, nullptr) != pdPASS)
+        thuis_zoek() = 0;
+    }
+    return;
+  }
   if (!esphome::wifi::global_wifi_component->is_connected()) {
     if (laatst_ok == 0)
       laatst_ok = nu;
@@ -247,14 +401,6 @@ inline void bewaak() {
     ESP_LOGW("mars_wifi", "power save switched off again (open network)");
   }
   herstel_route();
-}
-
-// Name of the network M.A.R.S. is on now ("" when not connected).
-inline std::string huidig() {
-  if (!esphome::wifi::global_wifi_component->is_connected())
-    return "";
-  char b[esphome::wifi::SSID_BUFFER_SIZE];
-  return esphome::wifi::global_wifi_component->wifi_ssid_to(b);
 }
 
 }  // namespace mars_wifi

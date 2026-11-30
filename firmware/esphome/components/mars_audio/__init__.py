@@ -3,6 +3,7 @@
 * audio analyser: FFT on the microphone stream -> 48 log-spaced bands, peak frequency, level
 * recorder: microphone -> WAV files on the micro-SD (slots M1..M6), written by a separate task
 * logging ("registratie"): CSV lines appended to a file on the micro-SD
+* saved files get the date and time in their name (long file names on) and a "# ..." date line in CSVs
 
 The micro-SD is mounted with the ESP-IDF SDMMC driver in 1-bit mode (pins from the
 Waveshare ESP32-S3-Touch-LCD-3.5 examples: CLK 11, CMD 10, D0 9).
@@ -48,6 +49,10 @@ async def to_code(config):
     for comp in ("fatfs", "sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi", "wear_levelling"):
         include_builtin_idf_component(comp)
     add_idf_sdkconfig_option("CONFIG_VFS_SUPPORT_DIR", True)   # mkdir / folders on the card
+    # long file names (IR_2026-11-30_14-32-05.BMP), name buffer on the heap; old 8.3 names keep working
+    add_idf_sdkconfig_option("CONFIG_FATFS_LFN_NONE", False)
+    add_idf_sdkconfig_option("CONFIG_FATFS_LFN_HEAP", True)
+    add_idf_sdkconfig_option("CONFIG_FATFS_MAX_LFN", 64)
     # the generated setup() (all LVGL screens) is larger than the 256 KB reach of l32r literal loads;
     # let the assembler place literal pools inside the code (esphome: build_flags drops -m options)
     CORE.add_cxx_build_flag("-mauto-litpools")

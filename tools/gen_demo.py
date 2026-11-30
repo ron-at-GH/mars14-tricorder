@@ -349,12 +349,15 @@ for i in range(WF_N):
                                                      label("", -12, 0, "f15", PE, "RIGHT_MID", id=f"wf_r{i}")],
                   r=15, id=f"wf_k{i}", hidden=True, actie=[{"lambda": Lambda(
                       f"auto &v = mars_wifi::netten();\nif ({i} >= (int) v.size()) return;\n"
-                      f"if (v[{i}].open) {{ mars_wifi::verbind_open(v[{i}].ssid); "
+                      f"int b = mars_wifi::weg() ? -1 : mars_wifi::bekend_index(v[{i}].ssid);\n"
+                      f"if (b >= 0) {{ mars_wifi::verbind_index(b); "   # home network or phone hotspot (YAML)
+                      f"id(wf_melding) = \"VERBINDEN MET \" + v[{i}].ssid + \" ...\"; }}\n"
+                      f"else if (v[{i}].open) {{ mars_wifi::verbind_open(v[{i}].ssid); "
                       f"id(wf_melding) = \"VERBINDEN MET \" + v[{i}].ssid + \" ...\"; }}\n"
                       "else id(wf_melding) = \"BEVEILIGD: GEBRUIK HET HOTSPOT MARS14-INSTELLEN\";\n"
                       "id(wf_melding_t) = millis();")}]))
 w += [label("", X0, 284, "f15", OR, id="wf_st"),
-      label("OPEN NETWERK: TOT DE VOLGENDE HERSTART · THUIS = HERSTART NAAR HET THUISNETWERK", X0, 302, "f12", PE)]
+      label("BEKEND = THUIS OF HOTSPOT TELEFOON · OPEN NETWERK: TOT HERSTART · THUIS = HERSTART", X0, 302, "f12", PE)]
 page("p_wifi", w)
 
 # ---------------------------------------------------------------- SOFTWARE: guest mode (mars_gast component)
@@ -728,12 +731,11 @@ gr_export = [{"lambda": Lambda(f"""auto *a = id(mars);
 float *buf = id(gr_buf);
 if (!a->sd_ok() || buf == nullptr || id(gr_count) < 1) {{
   id(gr_melding) = a->sd_ok() ? "NOG GEEN METINGEN" : "GEEN SD-KAART GEVONDEN"; id(gr_melding_t) = millis(); return; }}
-char p[40];
-int nr = 1;
-for (; nr < 1000; nr++) {{ snprintf(p, sizeof(p), "/sd/MARS14/GRAF%03d.CSV", nr); FILE *t = fopen(p, "rb");
-  if (t == nullptr) break; fclose(t); }}
-FILE *f = fopen(p, "w");
+std::string naam_kort;
+std::string pad = a->new_file("GRAF", "CSV", &naam_kort);   // GRAF_2026-11-30_14-32-05.CSV
+FILE *f = fopen(pad.c_str(), "w");
 if (f == nullptr) {{ id(gr_melding) = "OPSLAAN MISLUKT"; id(gr_melding_t) = millis(); return; }}
+fputs(a->stamp_line("opgeslagen").c_str(), f);
 static const char *kort[{PAR_N}] = {{{", ".join(f'"{p[2].lower()}"' for p in PARAMS)}}};
 static const int VENSTER[3] = {{{", ".join(str(v) for _, v in GR_VENSTERS)}}};
 uint32_t m = id(par_mask);
@@ -752,7 +754,7 @@ for (int k = 0; k < nw; k++) {{
   fputc('\\n', f);
 }}
 fclose(f);
-id(gr_melding) = std::string("OPGESLAGEN: ") + (p + 11);
+id(gr_melding) = "OPGESLAGEN: " + naam_kort;
 id(gr_melding_t) = millis();""")}]
 w = frame("graf", "2.4 · GRAFIEK", LI, BL,
           [("MIN/MAX", PE, 1, [{"lambda": Lambda("id(gr_minmax) = !id(gr_minmax);")}]),
@@ -1034,8 +1036,10 @@ WB_BEREIK = ("float lo = m->min_temp(), hi = m->max_temp();\n"
 wb_opslaan = [{"lambda": Lambda(
     "auto *m = id(mlx);\n" + WB_BEREIK +
     "bool sd = id(mars)->sd_ok();\n"
-    "std::string r = sd ? m->save(\"/sd/MARS14\", lo, hi, id(wb_spiegel), id(wb_flip)) : \"\";\n"
-    "id(wb_melding) = !sd ? \"GEEN SD-KAART GEVONDEN\" : r.empty() ? \"OPSLAAN MISLUKT\" : \"OPGESLAGEN: \" + r + \".BMP + \" + r + \".CSV\";\n"
+    "std::string r;   // short form for the screen: \"IR 14:32:05\"\n"
+    "bool ok = sd && m->save(id(mars)->new_file(\"IR\", nullptr, &r), lo, hi, id(wb_spiegel), id(wb_flip),\n"
+    "                        id(mars)->stamp_line(\"opgeslagen\"));\n"
+    "id(wb_melding) = !sd ? \"GEEN SD-KAART GEVONDEN\" : !ok ? \"OPSLAAN MISLUKT\" : \"OPGESLAGEN: \" + r + \" · BMP + CSV\";\n"
     "id(wb_melding_t) = millis();\n"
     "lv_label_set_text(id(wb_status), id(wb_melding).c_str());")}]
 w = frame("wb", "4.4 · WARMTEBEELD", RD, OR,
@@ -1265,9 +1269,10 @@ klok_ids = [f"clk_{p['id'][2:]}" for p in PAGES   # only pages built with frame(
 klok_lambda = """auto t = id(rtc).now();
 char tijd[8], net[24];
 if (t.is_valid()) snprintf(tijd, sizeof(tijd), "%02d:%02d", t.hour, t.minute); else snprintf(tijd, sizeof(tijd), "--:--");
-if (wifi::global_wifi_component->is_connected())
-  snprintf(net, sizeof(net), "WIFI %d%s", (int) wifi::global_wifi_component->wifi_rssi(),
-           api::global_api_server->is_connected() ? " · HA" : "");
+int ws = mars_wifi::soort();   // 1 home, 2 phone hotspot, 3 open network
+if (ws != 0)
+  snprintf(net, sizeof(net), "%s %d%s", ws == 1 ? "WIFI" : ws == 2 ? "TEL" : "OPEN",
+           (int) wifi::global_wifi_component->wifi_rssi(), api::global_api_server->is_connected() ? " · HA" : "");
 else snprintf(net, sizeof(net), "GEEN WIFI");
 """
 klok_lambda += "".join(f"lv_label_set_text(id({k}), tijd);\nlv_label_set_text(id(net_{k[4:]}), net);\n"
@@ -1565,7 +1570,7 @@ if (a->logging()) {
     id(reg_next) += id(reg_int);
   }
   if ((int) t >= id(reg_duur) * 60) a->log_stop();
-  snprintf(b, sizeof(b), "%s · %d REGELS", a->log_name().c_str(), a->log_lines());
+  snprintf(b, sizeof(b), "%s · %d REGELS", a->log_short().c_str(), a->log_lines());
 } else if (!a->sd_ok()) {
   snprintf(b, sizeof(b), "GEEN SD-KAART GEVONDEN");
 } else {
@@ -2192,7 +2197,11 @@ wf_lambda = f"""std::string nu = mars_wifi::huidig();
 if (!nu.empty()) mars_wifi::herstel_route();   // after a network switch: default route back on the station
 char b[80];
 if (nu.empty()) snprintf(b, sizeof(b), "NIET VERBONDEN");
-else snprintf(b, sizeof(b), "VERBONDEN MET %s · %d DBM", nu.c_str(), (int) wifi::global_wifi_component->wifi_rssi());
+else {{
+  int ws = mars_wifi::soort();
+  snprintf(b, sizeof(b), "%s%s · %d DBM", ws == 1 ? "THUIS: " : ws == 2 ? "HOTSPOT TELEFOON: " : "OPEN: ", nu.c_str(),
+           (int) wifi::global_wifi_component->wifi_rssi());
+}}
 lv_label_set_text(id(wf_nu), b);
 auto &v = mars_wifi::netten();
 lv_obj_t *k[{WF_N}] = {{{", ".join(f"(lv_obj_t *) id(wf_k{i})" for i in range(WF_N))}}};
@@ -2203,9 +2212,10 @@ for (int i = 0; i < {WF_N}; i++) {{
   lv_obj_remove_flag(k[i], LV_OBJ_FLAG_HIDDEN);
   bool hier = v[i].ssid == nu;
   lv_label_set_text(n[i], v[i].ssid.c_str());
-  snprintf(b, sizeof(b), "%d DBM · %s", v[i].rssi, hier ? "VERBONDEN" : v[i].open ? "OPEN" : "SLOT");
+  bool bek = !mars_wifi::weg() && mars_wifi::bekend_index(v[i].ssid) >= 0;
+  snprintf(b, sizeof(b), "%d DBM · %s", v[i].rssi, hier ? "VERBONDEN" : bek ? "BEKEND" : v[i].open ? "OPEN" : "SLOT");
   lv_label_set_text(r[i], b);
-  uint32_t kl = hier ? 0x66CC66 : v[i].open ? 0x9999FF : 0x555566;
+  uint32_t kl = hier ? 0x66CC66 : (bek || v[i].open) ? 0x9999FF : 0x555566;
   lv_obj_set_style_text_color(n[i], lv_color_hex(kl), 0);
   lv_obj_set_style_text_color(r[i], lv_color_hex(kl), 0);
 }}
@@ -2412,7 +2422,11 @@ config = {
     "esphome": {"name": "mars14-demo", "friendly_name": "M.A.R.S. 14 demo",
                 "includes": ["mars_wifi.h", "mars_teken.h", "mars_teken2.h", "mars_teken3.h", "mars_wfa.h", "mars_bewaking.h"],   # Wi-Fi page helpers (scan, join an open network)
                 # apply the remembered volume step once everything is set up
-                "on_boot": [{"priority": -100, "then": [{"lambda": Lambda("id(mars)->set_volume_level(id(vol_niv));\n"
+                "on_boot": [{"priority": -100, "then": [
+                                                       # system clock from the RTC right away (also without Wi-Fi):
+                                                       # the clock and the date/time in saved file names
+                                                       {"pcf85063.read_time": {"id": "rtc"}},
+                                                       {"lambda": Lambda("id(mars)->set_volume_level(id(vol_niv));\n"
                                                                       + MT_FONTS)},
                                                        {"script.execute": "par_toon"},
                                                        {"lambda": Lambda(SCHERM_AAN + DUUR_TOON
@@ -2461,7 +2475,11 @@ config = {
               "on_time_sync": [{"pcf85063.write_time": {"id": "rtc"}}]}],
     # ---- network: Wi-Fi (+ emergency hotspot to pick a network), Home Assistant API, OTA, SD file page ----
     # reboot_timeout 0: a handheld must never restart just because there is no Wi-Fi or no HA
-    "wifi": {"ssid": Secret("wifi_ssid"), "password": Secret("wifi_password"), "reboot_timeout": "0s",
+    # two known networks: home (priority 10, always preferred) and the phone hotspot for on the road (priority 5);
+    # mars_wifi.h switches back from the hotspot to home when home comes in reach
+    "wifi": {"networks": [{"ssid": Secret("wifi_ssid"), "password": Secret("wifi_password"), "priority": 10},
+                          {"ssid": Secret("hotspot_ssid"), "password": Secret("hotspot_password"), "priority": 5}],
+             "reboot_timeout": "0s",
              "power_save_mode": "light",
              "ap": {"ssid": "MARS14-INSTELLEN", "password": Secret("ap_password"), "ap_timeout": "2min"}},
     "captive_portal": {},
@@ -2831,8 +2849,12 @@ UITLEG = {
                         "meten en registreren gaan door), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
                         "ingedrukt houden) en het aantal werkende zintuigen."),
-    "p_wifi": ("ECHT", "Wifi: bovenaan het netwerk waarop M.A.R.S. nu zit. ZOEKEN toont de 6 sterkste netwerken met "
-                       "signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
+    "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
+                       "(onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop "
+                       "hij nu zit (THUIS, HOTSPOT TELEFOON of OPEN); in de elleboog staat dan WIFI, TEL of OPEN met het signaal. "
+                       "Op de hotspot kijkt hij elke 3 minuten of het thuisnetwerk er is en schakelt dan vanzelf terug "
+                       "(een spelende radio stopt dan even). ZOEKEN toont de 6 sterkste netwerken met "
+                       "signaal en BEKEND, OPEN of SLOT. Tik een BEKEND netwerk om ernaar over te schakelen. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
     "p_soft": ("ECHT", "Software (gastmodus; via INSTELLINGEN > SOFTWARE): start een ander programma van de micro-SD en "
@@ -2877,7 +2899,7 @@ UITLEG = {
                       "4–6: twee kolommen, 7–10: kleiner). Onderaan het klimaatoordeel (DROOG onder 30 % RV, VOCHTIG "
                       "boven 65 %). PARAMETERS (zijbalk) gaat direct naar de keuze."),
     "p_reg": ("ECHT", "Langdurig meten naar de micro-SD. Stel DUUR en INTERVAL in met - en +, tik START. "
-                      "Elke meting wordt een regel in REGnnn.CSV met de kolommen van de keuze in 2.1 (vastgelegd "
+                      "Elke meting wordt een regel in REG_<datum>_<tijd>.CSV met de kolommen van de keuze in 2.1 (vastgelegd "
                       "bij START); stopt vanzelf na de gekozen duur. De rode balk in het hoofdmenu toont een lopende "
                       "registratie. "
                      "ACCU toont USB of de geschatte accuduur; is de duur langer dan de accu en zit er geen USB in, dan weigert START met SLUIT M.A.R.S. 14 AAN OP EEN VASTE VOEDING (tijdens een registratie volgt een waarschuwing). NAAR HA (aan/uit): elke meting gaat dan ook naar Home Assistant (event esphome.mars14_meting, bijvoorbeeld voor een automatisering of het logboek). ZUINIG (aan/uit): de sensoren meten minder vaak (klimaat elke 10 s, camera 1x per seconde, laser 1x per seconde), zodat de accu langer meegaat."),
@@ -2892,7 +2914,7 @@ UITLEG = {
     "p_graf": ("ECHT", "Lopende grafiek van de eerste drie gekozen grootheden (2.1), elk met een eigen schaal. "
                        "Elke 5 s wordt alles in het geheugen bewaard (het laatste uur, ook als dit scherm dicht is). "
                        "5 / 15 / 60 MIN kiest het venster, PAUZE stopt het bijhouden, MIN/MAX toont het bereik in de "
-                       "pillen, EXPORT schrijft het venster als GRAFnnn.CSV naar de micro-SD."),
+                       "pillen, EXPORT schrijft het venster als GRAF_<datum>_<tijd>.CSV naar de micro-SD."),
     "p_media": ("MENU", "Geluid: opnemen, toon maken, analyseren en (later) streaming. VOLUME (zijbalk) stapt "
                         "rond door 1 t/m 4 (−18 / −9 / 0 / +9 dB) voor afspelen én knoptikjes; blijft bewaard. "
                      "Zijbalk: VOLUME en de vrije ruimte op de micro-SD."),
@@ -2900,7 +2922,7 @@ UITLEG = {
                       "nemen of te stoppen, AFSPELEN via het luidsprekertje, WIS BLOK maakt het blok leeg, VOLUME (zijbalk) 1 t/m 4. "
                      "DUUR (zijbalk) zet de maximale opnameduur per blok op 1, 5 of 15 minuten."),
     "p_anal": ("ECHT", "Live geluidsspectrum (48 banden) met piekfrequentie en niveau. PAUZE zet het beeld stil, "
-                       "OPSLAAN schrijft het spectrum naar SPECnnn.CSV. PIEK VAST laat per band een wit streepje op de "
+                       "OPSLAAN schrijft het spectrum naar SPEC_<datum>_<tijd>.CSV. PIEK VAST laat per band een wit streepje op de "
                        "hoogste waarde staan (zakt langzaam terug), LOG / LIN wisselt de schaal (dB of lineair). "
                        "NAAR TOON opent de toongenerator op de gemeten piekfrequentie. GEHOOR-MASKER tekent de gehoordrempel (wit: zachter hoor je niet) en de maskeerdrempel (oranje: een harde toon verbergt zachtere tonen ernaast); balkjes daaronder worden grijs = wel aanwezig, maar onhoorbaar (alleen in LOG)."),
     "p_meet": ("MENU", "M.A.R.S. als gereedschap. Knoppen zonder eigen scherm openen 'DIT SCHERM VOLGT'. "
@@ -2991,7 +3013,7 @@ UITLEG = {
                       "met de omrekening naar de andere eenheid. Meet vanaf de rand van het beeld, niet van de behuizing."),
     "p_wb": ("ECHT", "Warmtebeeld van de MLX90640 (32 × 24 punten, vloeiend vergroot). Kruisje = MIDDEN-waarde; "
                      "rechts de kleurenschaal met hoogste en laagste temperatuur. SPIEGEL en OMDRAAIEN zetten het "
-                     "beeld de goede kant op; OPSLAAN bewaart IRnnn.BMP (plaatje) en IRnnn.CSV (alle temperaturen)."),
+                     "beeld de goede kant op; OPSLAAN bewaart IR_<datum>_<tijd>.BMP (plaatje) en .CSV (alle temperaturen)."),
 }
 STATUS_TEKEN = {"ECHT": "•", "DEMO": "○", "MENU": "▸"}
 
@@ -3153,13 +3175,17 @@ md += [f"| {SENSOR_TEKEN[st]} **{s}** | {a} | {meet} | {_schermnamen(nu)} | {_sc
        for s, a, st, meet, nu, later in SENSOREN]
 md += ["", "## Bestanden op de micro-SD (map `MARS14`)", "",
        "| Bestand | Komt van | Inhoud |", "|---|---|---|",
-       "| `REGnnn.CSV` | 2.3 REGISTRATIE | één regel per interval: tijd + de grootheden gekozen in 2.1 |",
-       "| `GRAFnnn.CSV` | 2.4 GRAFIEK → EXPORT | het getoonde venster (5/15/60 min), één regel per 5 s |",
-       "| `SPECnnn.CSV` | 3.3 ANALYSER → OPSLAAN | 48 frequentiebanden met niveau, piek en dB |",
-       "| `M1.WAV` … `M6.WAV` | 3.1 RECORDER | geluidsopnames per geheugenblok |",
-       "| `IRnnn.BMP` | 4.4 WARMTEBEELD → OPSLAAN | het warmtebeeld als plaatje (320 × 240 + kleurenschaal) |",
-       "| `IRnnn.CSV` | 4.4 WARMTEBEELD → OPSLAAN | alle 768 temperaturen (24 regels × 32), met min/max/midden |",
-       "", "*Ophalen via wifi (een bestandspagina in de browser) komt later; tot dan de kaart in de laptop.*", ""]
+       "| `REG_<datum>_<tijd>.CSV` | 2.3 REGISTRATIE | één regel per interval: tijd + de grootheden gekozen in 2.1 |",
+       "| `GRAF_<datum>_<tijd>.CSV` | 2.4 GRAFIEK → EXPORT | het getoonde venster (5/15/60 min), één regel per 5 s |",
+       "| `SPEC_<datum>_<tijd>.CSV` | 3.3 ANALYSER → OPSLAAN | 48 frequentiebanden met niveau, piek en dB |",
+       "| `M1.WAV` … `M6.WAV` | 3.1 RECORDER | geluidsopnames per geheugenblok (vaste namen) |",
+       "| `IR_<datum>_<tijd>.BMP` | 4.4 WARMTEBEELD → OPSLAAN | het warmtebeeld als plaatje (320 × 240 + kleurenschaal) |",
+       "| `IR_<datum>_<tijd>.CSV` | 4.4 WARMTEBEELD → OPSLAAN | alle 768 temperaturen (24 regels × 32), met min/max/midden |",
+       "", "Datum en tijd in de naam zien eruit als `IR_2026-11-30_14-32-05.BMP`; elk CSV-bestand begint met een "
+       "regel `# opgeslagen 2026-11-30 14:32:05` (registratie: `# gestart …`). Is de klok nog niet gelijkgezet "
+       "(geen wifi en een lege klokbatterij), dan krijgt een bestand het oude volgnummer, zoals `IR001.BMP`.", "",
+       "Ophalen via wifi: `http://<apparaat>/sd` toont alle bestanden met datum en tijd, nieuwste bovenaan, "
+       "met DOWNLOAD en WIS.", ""]
 DOC = Path(__file__).resolve().parent.parent / "docs" / "ui" / "menuboom.md"
 DOC.write_text("\n".join(md), encoding="utf-8")
 print(f"geschreven: {DOC}")

@@ -59,9 +59,10 @@ class MLX90640Component : public Component, public i2c::I2CDevice {
   // within `margin` degrees above td = orange..yellow (risk), the rest = grey by temperature.
   // Returns the share of the image (0..1) that is below td + margin.
   float render_dew(uint16_t *dst, int w, int h, int stride, float td, float margin, bool mirror_x, bool flip_y) const;
-  // Save the current image to <dir>/IRnnn.BMP (320x240 + colour scale, as on screen) and <dir>/IRnnn.CSV
-  // (all 768 temperatures). Returns "IRnnn", or "" on failure.
-  std::string save(const std::string &dir, float lo, float hi, bool mirror_x, bool flip_y) const;
+  // Save the current image to <basis>.BMP (320x240 + colour scale, as on screen) and <basis>.CSV
+  // (all 768 temperatures), e.g. basis "/sd/MARS14/IR_2026-11-30_14-32-05". kop = extra first line(s) for the
+  // CSV (e.g. "# opgeslagen ...\n"). Returns false on failure.
+  bool save(const std::string &basis, float lo, float hi, bool mirror_x, bool flip_y, const std::string &kop = "") const;
 
   // used by the Melexis I2C shim functions
   int ee_read(uint16_t reg, uint16_t n, uint16_t *data);

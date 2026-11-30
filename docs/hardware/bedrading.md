@@ -91,4 +91,4 @@
 - **Microfoon stereo lezen:** dezelfde microfoon staat op links én rechts.
 - **Speaker stereo aansturen:** monogeluid wordt verdubbeld naar links en rechts, net als in Waveshares fabrieksfirmware.
 - **Versterker:** EXIO7 hoog tijdens het afspelen, daarna weer laag.
-- **micro-SD:** SDMMC 1-bit (CLK 11 · CMD 10 · D0 9), FAT32. ESPHome bouwt standaard zonder FAT-, SD- en mapondersteuning. Het eigen component `mars_audio` zet `fatfs`/`sdmmc` en `CONFIG_VFS_SUPPORT_DIR` aan. Bestanden staan in `/MARS14/`: `M1.WAV`–`M6.WAV`, `REGnnn.CSV` en `SPECnnn.CSV`.
+- **micro-SD:** SDMMC 1-bit (CLK 11 · CMD 10 · D0 9), FAT32. ESPHome bouwt standaard zonder FAT-, SD- en mapondersteuning. Het eigen component `mars_audio` zet `fatfs`/`sdmmc` en `CONFIG_VFS_SUPPORT_DIR` en lange bestandsnamen aan. Bestanden staan in `/MARS14/`: `M1.WAV`–`M6.WAV` en de opgeslagen metingen met datum en tijd in de naam, zoals `REG_2026-11-30_14-32-05.CSV`, `SPEC_…`, `GRAF_…` en `IR_…`.

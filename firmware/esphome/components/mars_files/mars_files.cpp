@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <vector>
@@ -185,6 +186,7 @@ void MarsFiles::send_list_(AsyncWebServerRequest *req, const std::string &meldin
   struct Entry {
     std::string name;
     long size;
+    time_t mtime = 0;   // date/time of the file on the card (FAT stamp from the clock)
   };
   std::vector<Entry> files;
   DIR *d = opendir(SD_DIR);
@@ -194,11 +196,15 @@ void MarsFiles::send_list_(AsyncWebServerRequest *req, const std::string &meldin
       if (e->d_type == DT_DIR) continue;
       struct stat st;
       std::string p = std::string(SD_DIR) + "/" + e->d_name;
-      files.push_back({e->d_name, stat(p.c_str(), &st) == 0 ? (long) st.st_size : -1});
+      bool ok = stat(p.c_str(), &st) == 0;
+      files.push_back({e->d_name, ok ? (long) st.st_size : -1, ok ? st.st_mtime : 0});
     }
     closedir(d);
   }
-  std::sort(files.begin(), files.end(), [](const Entry &a, const Entry &b) { return a.name < b.name; });
+  // newest first; equal times (or no time) by name
+  std::sort(files.begin(), files.end(), [](const Entry &a, const Entry &b) {
+    return a.mtime != b.mtime ? a.mtime > b.mtime : a.name < b.name;
+  });
 
   std::string h;
   h.reserve(2048 + files.size() * 260);
@@ -217,12 +223,16 @@ void MarsFiles::send_list_(AsyncWebServerRequest *req, const std::string &meldin
   snprintf(tmp, sizeof(tmp), "<p>%u bestanden in /MARS14 &middot; vrij op de kaart: %s</p>", (unsigned) files.size(),
            vrij < 0 ? "wordt geteld..." : (std::to_string((int) vrij) + " MB").c_str());
   h += tmp;
-  h += "<table><tr><th>BESTAND</th><th class=r>GROOTTE</th><th></th><th></th></tr>";
+  h += "<table><tr><th>BESTAND</th><th>DATUM</th><th class=r>GROOTTE</th><th></th><th></th></tr>";
   for (const auto &f : files) {
+    char datum[24] = "&ndash;";   // no (valid) date: written before the clock was set
+    struct tm t;
+    if (f.mtime > 0 && localtime_r(&f.mtime, &t) != nullptr && t.tm_year + 1900 >= 2025)
+      strftime(datum, sizeof(datum), "%d-%m-%Y %H:%M", &t);
     if (f.size < 0) snprintf(tmp, sizeof(tmp), "?");
     else if (f.size >= 1048576) snprintf(tmp, sizeof(tmp), "%.1f MB", f.size / 1048576.0);
     else snprintf(tmp, sizeof(tmp), "%.1f KB", f.size / 1024.0);
-    h += "<tr><td>" + f.name + "</td><td class=r>" + tmp + "</td><td><a href='/sd/get?f=" + f.name + "'>DOWNLOAD</a></td><td>";
+    h += "<tr><td>" + f.name + "</td><td>" + datum + "</td><td class=r>" + tmp + "</td><td><a href='/sd/get?f=" + f.name + "'>DOWNLOAD</a></td><td>";
     if (this->busy_(f.name)) h += "<span class=b>IN GEBRUIK</span>";
     else h += "<a class=wis href='/sd/del?f=" + f.name + "' onclick=\"return confirm('" + f.name + " wissen?')\">WIS</a>";
     h += "</td></tr>";
