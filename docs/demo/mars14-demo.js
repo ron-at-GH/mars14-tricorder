@@ -303,7 +303,7 @@
     if (SW.loopt) { SW.opgeteld += Date.now() - SW.start; SW.loopt = false; } else { SW.start = Date.now(); SW.loopt = true; }
     const l = el.querySelector(".lbl"); if (l) l.textContent = SW.loopt ? "STOP" : "START";
   };
-  H["p_stop|RONDE"] = () => { if (SW.loopt) SW.rondes.unshift(swTijd()); };
+  H["p_stop|RONDE"] = () => { if (SW.loopt) SW.rondes.push(swTijd()); };
   H["p_stop|RESET"] = H["p_stop|WIS"] = () => { SW.loopt = false; SW.opgeteld = 0; SW.rondes = []; };
 
   // laser: tap the side view = VANAF VOOR / ACHTER (an invisible button over the top of the canvas)
@@ -603,21 +603,87 @@
     tekst(x, `${komma(Math.abs(a), 1)}°`, CX, CY - 80, 44, "#ffffff", "center");
     tekst(x, a > 0.2 ? "RECHTS OMHOOG" : a < -0.2 ? "LINKS OMHOOG" : "WATERPAS", CX, CY - 30, 15, K.LI, "center");
   }
+  // ---- port of the Doek helpers (mars_teken.h): text in a box (x, y, width) with LVGL-style alignment
+  const D2 = {
+    rect(x, a, b, w, h, k, r = 0, opa = 1) { x.globalAlpha = opa; rond(x, a, b, w, h, r, typeof k === "number" ? hex(k) : k); x.globalAlpha = 1; },
+    lijn(x, x1, y1, x2, y2, k, w = 2, r = false) { x.strokeStyle = typeof k === "number" ? hex(k) : k; x.lineWidth = w; x.lineCap = r ? "round" : "butt";
+      x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); x.lineCap = "butt"; },
+    cirkel(x, cx, cy, r, k) { x.fillStyle = typeof k === "number" ? hex(k) : k; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); },
+    ring(x, cx, cy, r, k, bw) { x.strokeStyle = typeof k === "number" ? hex(k) : k; x.lineWidth = bw; x.beginPath(); x.arc(cx, cy, r - bw / 2, 0, 7); x.stroke(); },
+    drie(x, a, b, c, d, e, f, k, opa = 1) { x.globalAlpha = opa; x.fillStyle = typeof k === "number" ? hex(k) : k; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.lineTo(e, f); x.fill(); x.globalAlpha = 1; },
+    straal(x, cx, cy, r0, r1, a, k, w = 2, r = false) { const t = deg(a); D2.lijn(x, cx + r0 * Math.cos(t), cy + r0 * Math.sin(t), cx + r1 * Math.cos(t), cy + r1 * Math.sin(t), k, w, r); },
+    tekst(x, a, b, w, t, px, k, al = "left") { x.font = F(px); x.fillStyle = typeof k === "number" ? hex(k) : k; x.textAlign = al; x.textBaseline = "top";
+      x.fillText(t, al === "right" ? a + w : al === "center" ? a + w / 2 : a, b); },
+    midden(x, cx, cy, t, px, k) { x.font = F(px); x.fillStyle = typeof k === "number" ? hex(k) : k; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(t, cx, cy); x.textBaseline = "top"; },
+  };
+  const CK = { OR: 0xFF9900, PE: 0xFFCC99, LI: 0xCC99CC, BL: 0x9999FF, RD: 0xCC6666, ZW: 0x000000, PANEEL: 0x1C1C26,
+               GROEN: 0x66CC66, GRIJS: 0x555566, WIT: 0xFFFFFF, DONKER: 0x2A2A38 };
+
+  // 4.8 vibration: three axis strips (X / Y / Z, 50 samples/s, 5.4 s), RMS + frequency per axis, isometric 3D box
+  const TR3_N = 270, AS_K = [0xFF7744, 0x66CC66, 0x7799FF], AS_N = ["X", "Y", "Z"];
+  const TR = { buf: [new Float32Array(TR3_N), new Float32Array(TR3_N), new Float32Array(TR3_N)], kop: 0, som: [0, 0, 0], n: 0,
+               rms: [0, 0, 0], piek: 0, kruis: [0, 0, 0], hz: [0, 0, 0], vorig: [0, 0, 0], t: 0, laatst: 0 };
+  H["p_tril|WIS PIEK"] = () => { TR.piek = 0; };
+  function trilMeet(nu) {
+    if (!TR.laatst) TR.laatst = nu;
+    while (TR.laatst < nu) {                     // 50 samples per second
+      TR.laatst += 20; TR.t += 0.02;
+      const a = Math.min(1, S.beweeg / 30);
+      const v = [0.0009 * ruis(1) + a * 0.08 * Math.sin(TR.t * 2 * Math.PI * 12) * (0.7 + ruis(0.3)),
+                 0.0009 * ruis(1) + a * 0.05 * Math.sin(TR.t * 2 * Math.PI * 7 + 1) * (0.7 + ruis(0.3)),
+                 0.0012 * ruis(1) + a * 0.02 * Math.sin(TR.t * 2 * Math.PI * 25) * (0.7 + ruis(0.3))];
+      for (let i = 0; i < 3; i++) {
+        const d = v[i]; TR.buf[i][TR.kop] = d; TR.som[i] += d * d;
+        if ((d > 0) !== (TR.vorig[i] > 0)) TR.kruis[i]++;
+        TR.vorig[i] = d; TR.piek = Math.max(TR.piek, Math.abs(d));
+      }
+      TR.kop = (TR.kop + 1) % TR3_N;
+      if (++TR.n >= 25) { for (let i = 0; i < 3; i++) { TR.rms[i] = Math.sqrt(TR.som[i] / TR.n); TR.hz[i] = TR.kruis[i] / 2 / 0.5; TR.som[i] = 0; TR.kruis[i] = 0; } TR.n = 0; }
+    }
+  }
   function tekenTril(nu) {
+    trilMeet(nu);
     const x = doek("tr_canvas"); if (!x) return;
-    const amp = Math.min(1, S.beweeg / 30);
-    push(hist.al, amp, 300);
-    x.clearRect(0, 0, 392, 252); rond(x, 0, 0, 392, 170, 8, "#0d1a14");
-    x.strokeStyle = "#2b4a3a"; x.lineWidth = 1; for (let y = 20; y < 170; y += 30) { x.beginPath(); x.moveTo(0, y); x.lineTo(392, y); x.stroke(); }
-    x.strokeStyle = K.GR; x.lineWidth = 1.5; x.beginPath();
-    for (let i = 0; i < 392; i++) { const k = Math.floor(i / 392 * hist.al.length), a = (hist.al[k] || 0) * 70 + 1.5;
-      const y = 85 + Math.sin(i * 0.9 + nu / 30) * a * Math.random(); i ? x.lineTo(i, y) : x.moveTo(i, y); } x.stroke();
-    const g = amp * 0.6;
-    tekst(x, `${komma(g, 3)} G`, 8, 182, 44, "#ffffff"); tekst(x, g < 0.02 ? "RUSTIG" : g < 0.15 ? "TRILLING" : "STERKE TRILLING", 210, 186, 24, g < 0.02 ? K.GR : K.OR);
-    tekst(x, "RMS PER 0,5 S · ZWAARTEKRACHT ERAF GEFILTERD", 210, 220, 12, K.PE);
+    const GW = 272, SH = 82, RX = GW + 8, st = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 4];
+    x.clearRect(0, 0, 392, 252);
+    for (let i = 0; i < 3; i++) {
+      const y0 = i * (SH + 2);
+      D2.rect(x, 0, y0, GW, SH, CK.PANEEL, 6); D2.lijn(x, 18, y0 + SH / 2, GW - 2, y0 + SH / 2, CK.DONKER, 1);
+      D2.rect(x, 0, y0, 16, SH, AS_K[i], 6); D2.tekst(x, 0, y0 + SH / 2 - 9, 16, AS_N[i], 15, CK.ZW, "center");
+      let m = 0.002; for (let j = 0; j < TR3_N; j++) m = Math.max(m, Math.abs(TR.buf[i][j]));
+      const sc = st.find((v) => m <= v) ?? 4;
+      D2.tekst(x, GW - 70, y0 + 2, 66, `±${String(sc).replace(".", ",")} G`, 12, CK.GRIJS, "right");
+      D2.tekst(x, 22, y0 + 2, 80, komma(TR.rms[i], 3), 15, AS_K[i]);
+      if (TR.rms[i] > 0.003 && TR.hz[i] > 0.4) D2.tekst(x, 22, y0 + SH - 18, 80, `≈${Math.round(TR.hz[i])} HZ`, 12, CK.PE);
+      // trace: oldest left, newest right
+      const mid = y0 + SH / 2, half = SH / 2 - 4, kl = hex(AS_K[i]);
+      x.strokeStyle = kl; x.lineWidth = 1; x.beginPath();
+      for (let j = 0; j < GW - 20; j++) {
+        const idx = (TR.kop + TR3_N - (GW - 20) + j) % TR3_N, v = TR.buf[i][idx] / sc;
+        const y = mid - Math.max(-1, Math.min(1, v)) * half; j ? x.lineTo(18 + j, y) : x.moveTo(18 + j, y);
+      }
+      x.stroke();
+    }
+    // isometric 3D box, sides proportional to RMS (log scale)
+    const ox = RX + 56, oy = 128, L = 46, lg = (v) => (v <= 0.001 ? 0 : Math.min(1, (Math.log10(v) + 3) / 3));
+    const lx = lg(TR.rms[0]) * L, ly = lg(TR.rms[1]) * L, lz = lg(TR.rms[2]) * L, c30 = 0.866, s30 = 0.5;
+    const xv = [c30, s30], yv = [-c30, s30], zv = [0, -1];
+    [xv, yv, zv].forEach((v, i) => { D2.lijn(x, ox, oy, ox + v[0] * L, oy + v[1] * L, CK.DONKER, 2);
+      D2.tekst(x, ox + v[0] * (L + 10) - 8, oy + v[1] * (L + 10) - 9, 16, AS_N[i], 15, AS_K[i], "center"); });
+    const P = (a, b, c) => [ox + a * xv[0] + b * yv[0] + c * zv[0], oy + a * xv[1] + b * yv[1] + c * zv[1]];
+    const pts = []; for (let i = 0; i < 8; i++) pts.push(P(i & 1 ? lx : 0, i & 2 ? ly : 0, i & 4 ? lz : 0));
+    const tot = Math.hypot(...TR.rms);
+    const kk = tot < 0.005 ? CK.GROEN : tot < 0.02 ? 0x99DD66 : tot < 0.1 ? CK.OR : CK.RD;
+    D2.drie(x, ...pts[4], ...pts[5], ...pts[7], kk, 0.27); D2.drie(x, ...pts[4], ...pts[6], ...pts[7], kk, 0.27);
+    [[0, 1], [0, 2], [1, 3], [2, 3], [4, 5], [4, 6], [5, 7], [6, 7], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([a, b]) => D2.lijn(x, ...pts[a], ...pts[b], kk, 2));
+    const maxi = TR.rms[0] >= TR.rms[1] && TR.rms[0] >= TR.rms[2] ? 0 : TR.rms[1] >= TR.rms[2] ? 1 : 2;
+    D2.tekst(x, RX, 0, 112, "3D-TRILLING", 12, CK.PE);
+    D2.tekst(x, RX, 172, 112, `${komma(tot, 3)} G`, 24, kk);
+    const niv = tot < 0.005 ? "STIL" : tot < 0.02 ? "LICHT" : tot < 0.1 ? "MERKBAAR" : "STERK";
+    D2.tekst(x, RX, 204, 112, `${niv} · VOORAL ${tot < 0.003 ? "-" : AS_N[maxi]}`, 12, kk);
+    D2.tekst(x, RX, 222, 112, `PIEK ${komma(TR.piek, 3)} G`, 12, CK.RD);
   }
 
-  // 4.6 sound level, 4.7 tuner, 4.9 altitude, 4.10 stopwatch, 4.11 ruler, 4.15 Wi-Fi analyser
   function tekenGeluid() {
     const x = doek("gm_canvas"); if (!x) return;
     x.clearRect(0, 0, 392, 252);
@@ -647,39 +713,134 @@
     ["E2", "A2", "D3", "G3", "B3", "E4"].forEach((n, i) => { rond(x, 8 + i * 64, 258, 56, 18, 9, n === "A2" ? K.OR : K.PANEEL);
       tekst(x, n, 36 + i * 64, 260, 12, n === "A2" ? "#000" : K.PE, "center"); });
   }
+  // 4.9 altitude: tape around the current height, a house with floors and a little person, pressure + last hour
+  const HO = { ref: null, hist: [] };
+  for (let i = 0; i < 60; i++) HO.hist.push(1014.6 - i * 0.007 + ruis(0.03));
+  H["p_hoogte|NUL"] = () => { HO.ref = HO.p ?? M.druk; };
   function tekenHoogte() {
     const x = doek("ho_canvas"); if (!x) return;
-    x.clearRect(0, 0, 392, 252);
-    const h = 44330 * (1 - (M.druk / 1013.25) ** 0.1903) + 74;
-    rond(x, 20, 10, 40, 232, 8, K.PANEEL);
-    for (let i = 0; i <= 10; i++) { const y = 230 - i * 21; x.strokeStyle = K.GRIJS; x.beginPath(); x.moveTo(60, y); x.lineTo(72, y); x.stroke();
-      tekst(x, `${i * 20}`, 78, y - 7, 12, K.PE); }
-    const y = 230 - Math.max(0, Math.min(200, h)) / 200 * 210; rond(x, 22, y, 36, 230 - y + 10, 6, K.BL);
-    tekst(x, `${komma(h, 1)} M`, 150, 40, 44, "#ffffff"); tekst(x, "BOVEN ZEENIVEAU (STANDAARDATMOSFEER)", 150, 92, 12, K.PE);
-    tekst(x, `LUCHTDRUK ${komma(M.druk, 1)} HPA`, 150, 130, 18, K.BL); tekst(x, "NUL ZETTEN = RELATIEVE HOOGTE (TRAP, LADDER)", 150, 160, 12, K.GRIJS);
+    const W = 392, Hh = 252, TW = 112, MID = Hh / 2, PXM = 34;
+    if (HO.ref === null) HO.ref = S.druk;
+    HO.p = HO.p === undefined ? M.druk : HO.p * 0.85 + M.druk * 0.15;
+    const p = HO.p, dh = (HO.ref - p) * 8.3, hZee = 44330 * (1 - (p / 1013.25) ** 0.1903) + 74;
+    x.clearRect(0, 0, W, Hh);
+    D2.rect(x, 0, 0, TW, Hh, CK.PANEEL, 8); D2.rect(x, 124, 0, 122, Hh, CK.PANEEL, 8); D2.rect(x, 254, 0, 138, Hh, CK.PANEEL, 8);
+    D2.tekst(x, 262, 2, 120, "LUCHTDRUK", 12, CK.PE); D2.tekst(x, 262, 92, 120, "LAATSTE UUR", 12, CK.PE);
+    for (let i = -40; i <= 40; i++) {
+      const m = Math.floor(dh * 10) / 10 + i * 0.1, y = MID - (m - dh) * PXM;
+      if (y < 4 || y > Hh - 4) continue;
+      const t10 = Math.round(m * 10), heel = t10 % 10 === 0, half = t10 % 5 === 0;
+      D2.lijn(x, TW - (heel ? 30 : half ? 20 : 10), y, TW - 2, y, heel ? CK.WIT : half ? CK.PE : CK.GRIJS, heel ? 2 : 1);
+      if (heel) D2.tekst(x, 6, y - 10, 60, (t10 >= 0 ? "+" : "") + t10 / 10, 18, CK.OR);
+    }
+    D2.rect(x, 2, MID - 22, TW - 4, 44, CK.ZW, 6);
+    x.strokeStyle = hex(CK.OR); x.lineWidth = 2; x.beginPath(); x.roundRect(3, MID - 21, TW - 6, 42, 6); x.stroke();
+    D2.drie(x, TW - 2, MID, TW + 8, MID - 8, TW + 8, MID + 8, CK.OR);
+    D2.tekst(x, 4, MID - 18, TW - 26, (dh >= 0 ? "+" : "−") + komma(Math.abs(dh), 2), 30, CK.OR, "right");
+    D2.tekst(x, TW - 22, MID - 4, 20, "M", 12, CK.PE);
+    const VD = 2.7, FH = 52, vloer0 = Hh - 62, naam = ["KELDER", "BEGANE GROND", "1E", "2E"];
+    for (let f = -1; f <= 2; f++) { const y = vloer0 - f * FH; D2.rect(x, 132, y, 106, 4, 0x3A4458); D2.tekst(x, 136, y - 16, 100, naam[f + 1], 12, CK.GRIJS); }
+    D2.drie(x, 132, vloer0 - 3 * FH + 4, 185, vloer0 - 3 * FH - 24, 238, vloer0 - 3 * FH + 4, 0x3A4458);
+    const yy = Math.max(10, Math.min(Hh - 10, vloer0 - dh / VD * FH - 10)), vd = Math.round(dh / VD);
+    D2.cirkel(x, 214, yy, 8, CK.OR); D2.cirkel(x, 214, yy - 14, 5, CK.OR);
+    D2.tekst(x, 128, 2, 116, vd === 0 ? "BEGANE GROND" : vd < 0 ? `${-vd} ONDER` : `≈ ${vd}E VERDIEPING`, 12, CK.OR, "center");
+    D2.tekst(x, 262, 16, 120, komma(p, 1), 30, CK.BL); D2.tekst(x, 262, 52, 120, "HPA", 12, CK.PE);
+    D2.tekst(x, 262, 68, 126, `≈ ${Math.round(hZee)} M BOVEN ZEE`, 12, 0xBBBBCC);
+    const GX = 262, GY = 110, GW = 122, GH = 70;
+    D2.rect(x, GX, GY, GW, GH, 0x0E1018, 4);
+    const h2 = [...HO.hist, p]; let lo = Math.min(...h2), hi = Math.max(...h2);
+    if (hi - lo < 1) { const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
+    x.strokeStyle = hex(CK.BL); x.lineWidth = 2; x.beginPath();
+    h2.forEach((v, i) => { const px = GX + 2 + (GW - 4) * i / (h2.length - 1), py = GY + GH - 4 - (GH - 8) * (v - lo) / (hi - lo); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+    x.stroke();
+    const perU = (p - HO.hist[0]) / 1, kt = perU > 1 ? CK.GROEN : perU < -1 ? CK.OR : CK.PE, hoek = Math.max(-60, Math.min(60, -perU * 30));
+    const ax = 278, ay = 214, c = Math.cos(deg(hoek)), sn = Math.sin(deg(hoek));
+    D2.lijn(x, ax - 12 * c, ay - 12 * sn, ax + 12 * c, ay + 12 * sn, kt, 4, true);
+    D2.drie(x, ax + 16 * c, ay + 16 * sn, ax + 6 * Math.cos(deg(hoek - 35)), ay + 6 * Math.sin(deg(hoek - 35)), ax + 6 * Math.cos(deg(hoek + 35)), ay + 6 * Math.sin(deg(hoek + 35)), kt);
+    D2.tekst(x, 298, 196, 92, perU > 1 ? "STIJGT" : perU < -1 ? "DAALT" : "STABIEL", 18, kt);
+    D2.tekst(x, 298, 222, 92, `${perU >= 0 ? "+" : "−"}${komma(Math.abs(perU), 1)} HPA/U`, 12, 0xBBBBCC);
+    D2.tekst(x, 262, 236, 126, perU > 1 ? "BETER WEER" : perU < -1 ? "SLECHTER WEER" : "", 12, kt);
   }
+
+  // 4.10 stopwatch: 60 s dial with sweeping hand, 30 min sub-dial, digital time, laps as bars
+  const stopFmt = (ms) => { const cs = Math.floor(ms / 10) % 100, s2 = Math.floor(ms / 1000) % 60, m = Math.floor(ms / 60000) % 60, h = Math.floor(ms / 3600000);
+    const p2 = (v) => String(v).padStart(2, "0"); return h ? `${h}:${p2(m)}:${p2(s2)},${p2(cs)}` : `${p2(m)}:${p2(s2)},${p2(cs)}`; };
   function tekenStop() {
     const x = doek("sw_canvas"); if (!x) return;
+    const t = swTijd(), loopt = SW.loopt, r = SW.rondes, CX = 100, CY = 100, R = 96, SX = CX, SY = CY + 40, SR = 22;
     x.clearRect(0, 0, 392, 200);
-    const t = swTijd(), s = t / 1000, mm = Math.floor(s / 60), ss = s % 60;
-    x.strokeStyle = K.PANEEL; x.lineWidth = 10; x.beginPath(); x.arc(90, 100, 80, 0, 7); x.stroke();
-    x.strokeStyle = K.OR; x.beginPath(); x.arc(90, 100, 80, -Math.PI / 2, -Math.PI / 2 + (ss / 60) * 2 * Math.PI); x.stroke();
-    tekst(x, `${String(mm).padStart(2, "0")}:${komma(ss, 2).padStart(5, "0")}`, 280, 50, 44, "#ffffff", "center");
-    tekst(x, SW.loopt ? "LOOPT" : t ? "GESTOPT" : "KLAAR", 280, 104, 18, SW.loopt ? K.GR : K.PE, "center");
-    SW.rondes.slice(0, 3).forEach((r, i) => tekst(x, `RONDE ${SW.rondes.length - i}: ${komma(r / 1000, 2)} S`, 280, 134 + i * 18, 15, K.LI, "center"));
+    D2.cirkel(x, CX, CY, R, CK.PANEEL); D2.ring(x, CX, CY, R, CK.BL, 3);
+    for (let i = 0; i < 300; i++) { const a = i * 1.2 - 90;
+      if (i % 25 === 0) D2.straal(x, CX, CY, R - 16, R - 3, a, CK.WIT, 2);
+      else if (i % 5 === 0) D2.straal(x, CX, CY, R - 9, R - 3, a, CK.PE, 1);
+      else if (i % 5 === 2) D2.straal(x, CX, CY, R - 5, R - 3, a, CK.GRIJS, 1); }
+    for (let v = 5; v <= 60; v += 5) { const a = deg(v * 6 - 90); D2.midden(x, CX + (R - 28) * Math.cos(a), CY + (R - 28) * Math.sin(a), String(v), 15, CK.BL); }
+    D2.cirkel(x, SX, SY, SR, 0x10141C); D2.ring(x, SX, SY, SR, 0x3A4458, 1);
+    for (let m = 0; m < 30; m++) D2.straal(x, SX, SY, SR - (m % 5 === 0 ? 6 : 3), SR - 1, m * 12 - 90, m % 5 === 0 ? CK.PE : CK.GRIJS, 1);
+    D2.rect(x, 212, 70, 180, 176, CK.PANEEL, 8); D2.tekst(x, 220, 72, 100, "RONDETIJDEN", 12, CK.PE);
+    const sec = (t % 60000) / 1000, mn = (t % 1800000) / 60000;
+    D2.straal(x, SX, SY, 0, SR - 4, mn * 12 - 90, CK.OR, 2, true); D2.cirkel(x, SX, SY, 3, CK.OR);
+    const kh = loopt ? CK.OR : t > 0 ? CK.PE : CK.GRIJS;
+    D2.straal(x, CX, CY, -18, R - 6, sec * 6 - 90, kh, 3, true); D2.cirkel(x, CX, CY, 7, kh); D2.cirkel(x, CX, CY, 3, CK.ZW);
+    D2.tekst(x, 204, 0, 188, stopFmt(t), 44, loopt ? CK.OR : t > 0 ? CK.PE : CK.GRIJS, "right");
+    D2.tekst(x, 204, 50, 188, loopt ? "LOOPT" : t > 0 ? "GESTOPT" : "KLAAR", 12, loopt ? CK.GROEN : CK.GRIJS, "right");
+    const n = r.length;
+    if (!n) { D2.tekst(x, 220, 100, 168, "TIK RONDE TERWIJL HIJ LOOPT", 12, CK.GRIJS); return; }
+    const laps = r.map((v, i) => v - (i ? r[i - 1] : 0)), snel = Math.min(...laps), traag = Math.max(...laps);
+    for (let i = n - 1, regel = 0; i >= 0 && regel < 6; i--, regel++) {
+      const lap = laps[i], k = n > 1 && lap === snel ? CK.GROEN : n > 1 && lap === traag ? CK.RD : CK.PE, y = 90 + regel * 26;
+      D2.tekst(x, 220, y, 34, `R${i + 1}`, 15, k); D2.tekst(x, 254, y, 130, stopFmt(lap), 15, CK.WIT, "right");
+      D2.rect(x, 254, y + 19, Math.max(2, traag ? 130 * lap / traag : 0), 3, k, 1);
+    }
   }
+
+  // 4.11 ruler: cm (mm ticks) or inch (1/16) along the bottom and right edge, a calliper with two jaws (drag)
+  const PX_MM = 480 / 73.44, LIN = { bek: [40, 300] };
   function tekenLiniaal() {
     const x = doek("lin_canvas"); if (!x) return;
-    x.clearRect(0, 0, 480, 320); x.fillStyle = "#000"; x.fillRect(0, 0, 480, 320);
-    const pxmm = 480 / 73.4;
-    x.strokeStyle = K.PE; x.lineWidth = 1;
-    for (let mm = 0; mm * pxmm <= 480; mm++) { const px = mm * pxmm, l = mm % 10 === 0 ? 28 : mm % 5 === 0 ? 18 : 10;
-      x.beginPath(); x.moveTo(px, 0); x.lineTo(px, l); x.stroke(); if (mm % 10 === 0 && mm) tekst(x, String(mm / 10), px, 32, 18, K.PE, "center"); }
-    for (let i = 0; i * pxmm * 25.4 / 16 <= 480; i++) { const px = i * pxmm * 25.4 / 16, l = i % 16 === 0 ? 26 : i % 8 === 0 ? 18 : i % 4 === 0 ? 12 : 7;
-      x.strokeStyle = K.BL; x.beginPath(); x.moveTo(px, 320); x.lineTo(px, 320 - l); x.stroke(); if (i % 16 === 0 && i) tekst(x, `${i / 16}"`, px, 320 - 46, 18, K.BL, "center"); }
-    tekst(x, "CM", 8, 60, 24, K.OR); tekst(x, "INCH", 8, 236, 24, K.BL); tekst(x, "4.11 · LINIAAL · TIK = TERUG", 240, 150, 15, K.GRIJS, "center");
+    const W = 480, Hh = 320, inch = linInch;
+    x.clearRect(0, 0, W, Hh); x.fillStyle = "#000"; x.fillRect(0, 0, W, Hh);
+    D2.rect(x, 0, Hh - 40, W, 40, 0x101018); D2.rect(x, W - 40, 0, 40, Hh - 40, 0x101018);
+    const PX_IN = PX_MM * 25.4;
+    if (!inch) {
+      for (let mm = 0; mm <= 73; mm++) { const px = Math.round(mm * PX_MM), h = mm % 10 === 0 ? 30 : mm % 5 === 0 ? 20 : 11;
+        D2.rect(x, Math.min(px, W - 2), Hh - h, 2, h, mm % 10 === 0 ? CK.WIT : mm % 5 === 0 ? CK.PE : CK.GRIJS);
+        if (mm % 10 === 0 && mm > 0 && mm < 73) D2.tekst(x, px - 20, Hh - h - 22, 40, String(mm / 10), 18, CK.OR, "center"); }
+      for (let mm = 0; mm <= 42; mm++) { const y = Math.round(mm * PX_MM), h = mm % 10 === 0 ? 30 : mm % 5 === 0 ? 20 : 11; if (y > Hh - 42) break;
+        D2.rect(x, W - h, Math.min(y, Hh - 2), h, 2, mm % 10 === 0 ? CK.WIT : mm % 5 === 0 ? CK.PE : CK.GRIJS);
+        if (mm % 10 === 0 && mm > 0) D2.tekst(x, W - h - 30, y - 11, 24, String(mm / 10), 18, CK.OR, "right"); }
+      D2.tekst(x, 8, Hh - 64, 120, "CM", 15, CK.PE);
+    } else {
+      const hT = (t) => (t % 16 === 0 ? 30 : t % 8 === 0 ? 24 : t % 4 === 0 ? 18 : t % 2 === 0 ? 13 : 8);
+      for (let t = 0; t <= 46; t++) { const px = Math.round(t * PX_IN / 16), h = hT(t);
+        D2.rect(x, Math.min(px, W - 2), Hh - h, 2, h, t % 16 === 0 ? CK.WIT : t % 4 === 0 ? CK.PE : CK.GRIJS);
+        if (t % 16 === 0 && t > 0) D2.tekst(x, px - 20, Hh - h - 22, 40, String(t / 16), 18, CK.OR, "center"); }
+      for (let t = 0; t <= 26; t++) { const y = Math.round(t * PX_IN / 16), h = hT(t); if (y > Hh - 42) break;
+        D2.rect(x, W - h, Math.min(y, Hh - 2), h, 2, t % 16 === 0 ? CK.WIT : t % 4 === 0 ? CK.PE : CK.GRIJS);
+        if (t % 16 === 0 && t > 0) D2.tekst(x, W - h - 30, y - 11, 24, String(t / 16), 18, CK.OR, "right"); }
+      D2.tekst(x, 8, Hh - 64, 120, "INCH", 15, CK.PE);
+    }
+    const a = Math.min(...LIN.bek), z = Math.max(...LIN.bek);
+    D2.rect(x, a, Hh - 40, z - a, 40, CK.BL, 0, 0.24);
+    LIN.bek.forEach((bx, i) => { const k = i === 0 ? CK.OR : CK.LI;
+      D2.lijn(x, bx, 128, bx, Hh, k, 2); D2.rect(x, bx - 14, 128, 28, 34, k, 8);
+      [-5, 0, 5].forEach((dx) => D2.lijn(x, bx + dx, 136, bx + dx, 154, CK.ZW, 2)); });
+    const mm = (z - a) / PX_MM, n64 = Math.round(mm / 25.4 * 64), heel = Math.floor(n64 / 64);
+    let rest = n64 % 64, noemer = 64; while (rest && rest % 2 === 0) { rest /= 2; noemer /= 2; }
+    const fr = rest === 0 ? `${heel}"` : heel === 0 ? `${rest}/${noemer}"` : `${heel} ${rest}/${noemer}"`;
+    D2.tekst(x, 232, 12, 196, inch ? komma(mm / 25.4, 3) + '"' : (mm >= 10 ? komma(mm, 1) : komma(mm, 2)) + " MM", 44, CK.WIT, "right");
+    D2.tekst(x, 232, 68, 196, inch ? `≈ ${fr} · = ${komma(mm, 1)} MM` : `= ${komma(mm / 25.4, 3)} INCH · ≈ ${fr}`, 15, CK.PE, "right");
   }
-  ID.lin_canvas && ID.lin_canvas.addEventListener("click", () => toon("p_meet"));
+  if (ID.lin_canvas) {
+    const sleep = (e) => {
+      const r = ID.lin_canvas.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * 480, py = (e.clientY - r.top) / r.height * 320;
+      if (py < 120 || px > 440) return;
+      const i = Math.abs(px - LIN.bek[0]) <= Math.abs(px - LIN.bek[1]) ? 0 : 1;
+      LIN.bek[i] = Math.max(0, Math.min(438, px));
+    };
+    ID.lin_canvas.addEventListener("pointerdown", (e) => { sleep(e); ID.lin_canvas.setPointerCapture(e.pointerId); });
+    ID.lin_canvas.addEventListener("pointermove", (e) => { if (e.buttons) sleep(e); });
+  }
   const APS = [["THUIS-WIFI", 11, -58], ["THUIS-WIFI-GAST", 11, -66], ["BUREN-5G", 6, -77], ["GRATIS-WIFI", 1, -82], ["PRINTER-DIRECT", 6, -86], ["BUURMAN", 13, -80]];
   function tekenWfa() {
     const x = doek("wfa_canvas"); if (!x) return;
@@ -808,7 +969,7 @@
       klokIds.forEach((k) => zet(k, `${t} · WIFI -64${S.ha ? " · HA" : ""}`));
     }
     if (nu - laatsteHist > 200) {
-      laatsteHist = nu; M = meting();
+      laatsteHist = nu; S.druk = 1014.2 - (S.hoogte || 0) / 8.3; M = meting();
       push(hist.co2, M.co2, 300); push(hist.db, M.db, 300);
       S.beweeg *= 0.85;
     }
@@ -818,7 +979,7 @@
 
   // ------------------------------------------------------------------ the control panel
   const fmt = { temp: (v) => komma(+v, 1) + " °C", rv: (v) => v + " %", co2: (v) => v + " PPM", afst: (v) => komma(+v, 3) + " M",
-                koers: (v) => v + "°", lux: (v) => v + " LUX", kelvin: (v) => v + " K", db: (v) => v + " DB", accu: (v) => v + " %" };
+                koers: (v) => v + "°", hoogte: (v) => komma(+v, 1) + " M", lux: (v) => v + " LUX", kelvin: (v) => v + " K", db: (v) => v + " DB", accu: (v) => v + " %" };
   Object.keys(fmt).forEach((k) => {
     const el = document.getElementById("s_" + k), uitv = document.getElementById("v_" + k);
     const zetS = () => { S[k] = parseFloat(el.value); uitv.textContent = fmt[k](el.value); };
