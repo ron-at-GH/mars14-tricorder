@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M.A.R.S. 14 · Demo</title>
+<meta name="description" content="Interactieve demo van de M.A.R.S. 14-tricorder: alle schermen en knoppen, met nagebootste sensoren.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --or: #ff9900; --pe: #ffcc99; --li: #cc99cc; --bl: #9999ff; --rd: #cc6666; --gr: #66cc66;
+          --bg: #07070c; --paneel: #14141e; --tekst: #e8e6f0; --zacht: #9a98aa; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--tekst); font-family: Antonio, "Arial Narrow", sans-serif; }
+  body { min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px 4px; flex-wrap: wrap; }
+  header .pil { background: var(--or); color: #000; font-weight: 700; border-radius: 16px 0 0 16px; padding: 4px 14px;
+                font-size: 20px; letter-spacing: 1px; }
+  header .balk { flex: 1; min-width: 40px; height: 14px; background: var(--pe); border-radius: 0 7px 7px 0; }
+  header .sub { color: var(--zacht); font-size: 15px; letter-spacing: .5px; flex-basis: 100%; }
+  main { display: flex; gap: 22px; padding: 12px 20px 24px; align-items: flex-start; flex-wrap: wrap; }
+  /* the device: black printed case around the 480x320 screen */
+  .toestel { background: #101014; border-radius: 34px; padding: 26px 34px 26px 86px; position: relative;
+             box-shadow: 0 0 0 2px #1d1d24, 0 18px 40px rgba(0,0,0,.6); }
+  .toestel::before { content: ""; position: absolute; left: 30px; top: 50%; width: 22px; height: 22px; margin-top: -60px;
+                     border-radius: 4px; background: #0a0a0d; box-shadow: inset 0 0 0 2px #24242c; }
+  .toestel::after { content: ""; position: absolute; left: 34px; top: 50%; width: 14px; height: 30px; margin-top: 10px;
+                    background: repeating-linear-gradient(#0a0a0d 0 5px, #1d1d24 5px 8px); border-radius: 3px; }
+  .schermhouder { width: calc(480px * var(--s)); height: calc(320px * var(--s)); position: relative; overflow: hidden;
+                  border-radius: 6px; background: #000; }
+  #scherm { width: 480px; height: 320px; position: absolute; left: 0; top: 0; transform: scale(var(--s));
+            transform-origin: 0 0; overflow: hidden; background: #000; font-weight: 700; cursor: default;
+            user-select: none; -webkit-user-select: none; }
+  .pagina { position: absolute; inset: 0; display: none; }
+  .pagina.zicht { display: block; }
+  .w { position: absolute; }
+  .lbl { white-space: pre; line-height: 1.12; pointer-events: none; }
+  .knop { cursor: pointer; transition: background-color .05s; }
+  .knop .lbl { pointer-events: none; }
+  .knop.druk { filter: brightness(1.8); }
+  canvas.w { image-rendering: auto; }
+  .paneel { flex: 1; min-width: 300px; max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+  .kaart { background: var(--paneel); border-radius: 0 18px 18px 0; border-left: 10px solid var(--li); padding: 12px 16px; }
+  .kaart h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: 1px; color: var(--pe); display: flex; gap: 10px; align-items: center; }
+  .kaart h2 .chip { font-size: 12px; background: var(--bl); color: #000; border-radius: 8px; padding: 1px 8px; }
+  .kaart p { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: #cfcde0; }
+  .kaart.omg { border-left-color: var(--or); }
+  .kaart.nav { border-left-color: var(--bl); }
+  .rij { display: grid; grid-template-columns: 120px 1fr 74px; gap: 8px; align-items: center; margin: 5px 0;
+         font-size: 15px; letter-spacing: .5px; }
+  .rij span:last-child { text-align: right; color: var(--or); }
+  input[type=range] { width: 100%; accent-color: var(--or); }
+  .vink { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 6px; font-size: 15px; }
+  .vink label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  select { width: 100%; background: #000; color: var(--pe); border: 2px solid var(--li); border-radius: 10px;
+           font: 700 16px Antonio, sans-serif; padding: 6px 8px; letter-spacing: .5px; }
+  .tip { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: var(--zacht); margin-top: 6px; }
+  footer { padding: 0 20px 24px; color: var(--zacht); font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+  footer a { color: var(--bl); }
+  @media (max-width: 760px) {
+    header, main, footer { padding-left: 12px; padding-right: 12px; }
+    .toestel { padding: 14px; border-radius: 22px; }
+    .toestel::before, .toestel::after { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="pil">M.A.R.S. 14</span><span class="balk"></span>
+  <span class="sub">MULTIPLE ATMOSPHERIC &amp; RADIOMETRIC SENSORS · INTERACTIEVE DEMO · ALLE SCHERMEN EN KNOPPEN, MET NAGEBOOTSTE SENSOREN</span>
+</header>
+<main>
+  <div class="toestel"><div class="schermhouder" id="houder"><div id="scherm"></div></div></div>
+  <div class="paneel">
+    <div class="kaart"><h2><span id="p_titel">HOOFDMENU</span><span class="chip" id="p_chip">MENU</span></h2><p id="p_uitleg"></p></div>
+    <div class="kaart omg">
+      <h2>OMGEVING (NAGEBOOTST)</h2>
+      <div class="rij"><span>TEMPERATUUR</span><input type="range" id="s_temp" min="5" max="35" step="0.1" value="20.8"><span id="v_temp"></span></div>
+      <div class="rij"><span>LUCHTVOCHT</span><input type="range" id="s_rv" min="20" max="95" step="1" value="48"><span id="v_rv"></span></div>
+      <div class="rij"><span>CO₂</span><input type="range" id="s_co2" min="400" max="2600" step="10" value="720"><span id="v_co2"></span></div>
+      <div class="rij"><span>AFSTAND</span><input type="range" id="s_afst" min="0.05" max="4" step="0.005" value="1.85"><span id="v_afst"></span></div>
+      <div class="rij"><span>RICHTING</span><input type="range" id="s_koers" min="0" max="359" step="1" value="287"><span id="v_koers"></span></div>
+      <div class="rij"><span>LICHT</span><input type="range" id="s_lux" min="0" max="2000" step="5" value="240"><span id="v_lux"></span></div>
+      <div class="rij"><span>KLEUR LICHT</span><input type="range" id="s_kelvin" min="2200" max="6500" step="50" value="3200"><span id="v_kelvin"></span></div>
+      <div class="rij"><span>GELUID</span><input type="range" id="s_db" min="25" max="95" step="1" value="41"><span id="v_db"></span></div>
+      <div class="rij"><span>ACCU</span><input type="range" id="s_accu" min="0" max="100" step="1" value="86"><span id="v_accu"></span></div>
+      <div class="vink"><label><input type="checkbox" id="s_usb"> USB-KABEL ERIN</label>
+        <label><input type="checkbox" id="s_ha" checked> HOME ASSISTANT VERBONDEN</label></div>
+      <div class="tip">Waterpas, hoekmeter en trilling volgen de muis boven het scherm, of de bewegingssensor van je telefoon.</div>
+    </div>
+    <div class="kaart nav">
+      <h2>SPRING NAAR SCHERM</h2>
+      <select id="naar"></select>
+      <div class="tip">Of bedien het scherm links: tik op de LCARS-knoppen, TERUG gaat één stap terug.</div>
+    </div>
+  </div>
+</main>
+<footer>Schermen, kleuren en knoppen komen rechtstreeks uit de firmwaregenerator (<code>tools/gen_demo.py</code>). Meetwaarden, warmtebeeld, spectrum en Home Assistant-gegevens zijn nagebootst. Een fanproject, niet verbonden aan CBS of Paramount.</footer>
+<script src="schermen.js"></script>
+<script src="mars14-demo.js"></script>
+</body>
+</html>
