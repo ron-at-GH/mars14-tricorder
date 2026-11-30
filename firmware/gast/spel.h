@@ -1245,9 +1245,10 @@ class Box {
       this->wj_doel_ = this->wj_mid_;
       this->wj_omg_ = this->wj_gem_;
       this->wj_fase_ = 1;
-      snprintf(b, sizeof(b), "VASTGELEGD: %.1f °C\nGEEF M.A.R.S. AAN DE ZOEKER\nEN TIK ZOEK", this->wj_doel_);
+      // decimal comma only in the number (komma() on the whole text would also turn M.A.R.S. into M,A,R,S,)
+      snprintf(b, sizeof(b), "%.1f", this->wj_doel_);
       komma(b);
-      this->groot_(b);
+      this->groot_(std::string("VASTGELEGD: ") + b + " °C\nGEEF M.A.R.S. AAN DE ZOEKER\nEN TIK ZOEK");
       zet_tekst(this->ui_.start_t, "ZOEK");
       this->geluid.speel({{1047, 80}, {1568, 120}});
     } else if (this->wj_fase_ == 1) {

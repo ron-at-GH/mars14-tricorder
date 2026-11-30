@@ -285,7 +285,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "WACHTER", text_font: f44, text_color: 0xCC6666, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "WACHTER", text_font: f44, text_color: 0xCC6666, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -399,7 +399,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {id: a_titel, text: "WACHTER", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {id: a_titel, text: "WACHTER", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -435,7 +435,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC6666, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "LOGBOEK", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "LOGBOEK", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 9}
         - obj: {x: 0, y: 62, width: 74, height: 168, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - button:
             x: 0

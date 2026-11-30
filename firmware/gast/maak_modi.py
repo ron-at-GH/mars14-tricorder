@@ -221,8 +221,8 @@ def modi_pagina():
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xFF9900, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "MODI", text_font: f44, text_color: 0xFF9900, align: TOP_RIGHT, x: -4, y: 14}
-        - label: {text: "KIES EEN MODUS · WISSELEN KAN ALTIJD VIA DE MODI-HOEK LINKSBOVEN", text_color: 0xCC99CC, x: 128, y: 38}
+        - label: {text: "MODI", text_font: f44, text_color: 0xFF9900, align: TOP_RIGHT, x: -4, y: 9}
+        - label: {text: "KIES EEN MODUS", text_color: 0xCC99CC, x: 128, y: 38}
         - button:
             x: 0
             y: 62

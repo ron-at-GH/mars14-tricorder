@@ -92,7 +92,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "SPELLEN", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "SPELLEN", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 9}
         - label: {text: "1 · KANTELEN + AANRAKEN", text_color: 0x9999FF, x: 128, y: 38}
         - button:
             x: 0
@@ -207,7 +207,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "SPELLEN", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "SPELLEN", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 9}
         - label: {text: "2 · SCHUDDEN + ZINTUIGEN", text_color: 0xCC99CC, x: 128, y: 38}
         - button:
             x: 0
@@ -245,7 +245,7 @@ lvgl:
             pressed: {bg_color: 0xFFFFFF}
             widgets:
               - label: {text: "DOBBELBAK", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
-              - label: {text: "1 TOT 5 STENEN", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
+              - label: {text: "1 TOT 6 STENEN", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
               - label: {text: "SCHUDDEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -5}
             on_click:
               - lambda: spel::box().kies(4);

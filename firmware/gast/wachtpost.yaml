@@ -51,6 +51,7 @@ esphome:
             u.al_ov = (lv_obj_t *) id(al_ov);
             u.al_titel = (lv_obj_t *) id(al_titel);
             u.al_tekst = (lv_obj_t *) id(al_tekst);
+            u.sec_balk = (lv_obj_t *) id(k_sec);
             wacht::post().koppel(u, id(rtc), id(temp_s), id(rv_s), id(co2_s), id(druk_s), id(backlight),
                                  id(kaart), id(spk), id(pa));
             lcars::geluid_laden();
@@ -167,7 +168,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "WACHTPOST", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "WACHTPOST", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -217,6 +218,21 @@ lvgl:
             on_click:
               - lvgl.page.show: p_instel
         - canvas: {id: k_doek, x: 80, y: 62, width: 396, height: 254}
+        # seconds bar: its own small widget (redrawn alone 20x per second), not part of the clock canvas
+        - bar:
+            id: k_sec
+            x: 124
+            y: 186
+            width: 308
+            height: 6
+            min_value: 0
+            max_value: 600
+            value: 0
+            bg_color: 0x2A2A38
+            bg_opa: COVER
+            radius: 3
+            animated: false
+            indicator: {bg_color: 0xCC99CC, radius: 3}
         - label: {id: k_datum, text: "", text_font: f24, text_color: 0xFFFFFF, text_align: CENTER, width: 340, x: 80, y: 196}
         - label: {text: "BINNEN", text_color: 0xFFCC99, x: 96, y: 227}
         - label: {id: k_tA, text: "", text_font: f24, text_color: 0xFFFFFF, x: 96, y: 243}
@@ -240,7 +256,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "KUBUSTIMER", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "KUBUSTIMER", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -317,7 +333,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xFFCC66, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "WEKKER", text_font: f44, text_color: 0xFFCC66, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "WEKKER", text_font: f44, text_color: 0xFFCC66, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -393,7 +409,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "WEER & LUCHT", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "WEER & LUCHT", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 9}
         - button:
             x: 0
             y: 62
@@ -442,7 +458,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xFFCC99, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "INSTELLINGEN", text_font: f44, text_color: 0xFFCC99, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "INSTELLINGEN", text_font: f44, text_color: 0xFFCC99, align: TOP_RIGHT, x: -4, y: 9}
         - obj: {x: 0, y: 62, width: 74, height: 188, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - button:
             x: 0

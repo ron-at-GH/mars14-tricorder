@@ -37,6 +37,7 @@ struct Ui {
   lv_obj_t *weer_tekst = nullptr, *weer_tekst2 = nullptr, *weer_bereik = nullptr, *weer_schaal[4] = {};
   lv_obj_t *i_helder = nullptr, *i_nacht = nullptr, *i_uur = nullptr, *i_geluid = nullptr;
   lv_obj_t *al_ov = nullptr, *al_titel = nullptr, *al_tekst = nullptr;
+  lv_obj_t *sec_balk = nullptr;  // seconds bar on the clock: an LVGL bar (small redraw, smooth at 20 Hz)
 };
 
 struct Monster {
@@ -224,7 +225,16 @@ class Post {
     }
     if (tijd_ok && nu.second != this->laatste_sec_) {
       this->laatste_sec_ = nu.second;
+      this->sec_ms_ = nu_ms;  // start of this second: the bar fills smoothly from here
       this->elke_seconde_(nu);
+    }
+    if (this->pagina_ == 0 && this->ui_.sec_balk != nullptr && tijd_ok) {
+      float frac = std::min(0.999f, (nu_ms - this->sec_ms_) / 1000.0f);
+      int v = (int) ((nu.second + frac) * 10);
+      if (v != this->balk_waarde_) {
+        this->balk_waarde_ = v;
+        lv_bar_set_value(this->ui_.sec_balk, v, LV_ANIM_OFF);
+      }
     }
 
     // ---- brightness ----
@@ -232,7 +242,7 @@ class Post {
 
     // ---- drawing ----
     this->teken_t_ -= dt;
-    float interval = this->pagina_ == 0 ? 0.25f : (this->pagina_ == 1 ? 0.1f : 5.0f);
+    float interval = this->pagina_ == 0 ? 0.5f : (this->pagina_ == 1 ? 0.1f : 5.0f);  // clock: the bar moves on its own
     if (this->teken_nu_ || this->teken_t_ <= 0) {
       this->teken_nu_ = false;
       this->teken_t_ = interval;
@@ -576,9 +586,13 @@ class Post {
     float sec = tijd_ok ? nu.second + (esphome::millis() % 1000) / 1000.0f : 0;
     this->vier_cijfers_(px, 4, 112, tijd_ok ? nu.hour : -1, tijd_ok ? nu.minute : -1, !tijd_ok || nu.second % 2 == 0,
                         k565(hoofd), k565(zwak));
-    // seconds bar
-    px.pil(44, 124, 308, 6, 3, k565(nacht ? 0x1A0808 : DONKER));
-    px.pil(44, 124, std::max(6, (int) (308 * sec / 60)), 6, 3, k565(nacht ? 0x662222 : LI));
+    // seconds bar (own LVGL widget, moved every 50 ms in stap()); only its colours follow day/night here
+    if (this->ui_.sec_balk != nullptr && sleutel != this->balk_kleur_) {
+      this->balk_kleur_ = sleutel;
+      lv_obj_set_style_bg_color(this->ui_.sec_balk, lv_color_hex(nacht ? 0x1A0808 : DONKER), LV_PART_MAIN);
+      lv_obj_set_style_bg_color(this->ui_.sec_balk, lv_color_hex(nacht ? 0x662222 : LI), LV_PART_INDICATOR);
+    }
+    (void) sec;
     // CO2 cap colour
     float co2 = waarde_(this->co2_);
     uint32_t ck = std::isnan(co2) ? GRIJS : (co2 < 800 ? GR : (co2 < 1200 ? GE : RD));
@@ -593,7 +607,8 @@ class Post {
       this->klok_teksten_(nu, tijd_ok, nacht);
     }
   }
-  int tekst_sec_ = -1;
+  int tekst_sec_ = -1, balk_kleur_ = -1, balk_waarde_ = -1;
+  uint32_t sec_ms_ = 0;
   void klok_teksten_(const esphome::ESPTime &nu, bool tijd_ok, bool nacht) {
     char b[96];
     if (tijd_ok)
