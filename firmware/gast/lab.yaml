@@ -1,7 +1,7 @@
 # =====================================================================
-#  M.A.R.S. 14 - GAST 4: LAB (experiments)
-#  DRAAIMETER (gyroscope), SLINGER (measure g with a pendulum), TOONTREFFER (sing the note back),
-#  KLAPMETER (microphone), WARMTEPORTRET (thermal camera art, saved as BMP on the micro-SD).
+#  M.A.R.S. 14 - MODUS 4: LAB (experiments; also part of modi.yaml)
+#  DRAAIMETER (gyroscope), SLINGER (measure g with a pendulum), KLAPMETER (microphone),
+#  WARMTEPORTRET (thermal camera art, saved as BMP on the micro-SD). TOONTREFFER moved to the games.
 #  Logic + drawing: lab.h; hardware: basis.yaml. Settings + records: own NVS namespace "mars_lab".
 #
 #  Build:  esphome compile lab.yaml
@@ -26,9 +26,9 @@ esphome:
             u.k2 = (lv_obj_t *) id(lb_k2);
             u.info = (lv_obj_t *) id(lb_info);
             u.groot = (lv_obj_t *) id(lb_groot);
-            u.rec_toon = (lv_obj_t *) id(mn_rec_toon);
             u.rec_klap = (lv_obj_t *) id(mn_rec_klap);
             lab::l().koppel(u, id(mlx), id(kaart), id(spk), id(pa), id(mic));
+            lcars::geluid_laden();
 
 mars_sd:
   id: kaart
@@ -111,21 +111,7 @@ lvgl:
         - button:
             x: 86
             y: 130
-            width: 190
-            height: 56
-            radius: 20
-            bg_color: 0xFFCC99
-            pressed: {bg_color: 0xFFFFFF}
-            widgets:
-              - label: {text: "TOONTREFFER", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
-              - label: {id: mn_rec_toon, text: "", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
-            on_click:
-              - lambda: lab::l().kies(2);
-              - lvgl.page.show: p_proef
-        - button:
-            x: 286
-            y: 130
-            width: 190
+            width: 390
             height: 56
             radius: 20
             bg_color: 0xFFCC66
@@ -134,7 +120,7 @@ lvgl:
               - label: {text: "KLAPMETER", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
               - label: {id: mn_rec_klap, text: "", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
             on_click:
-              - lambda: lab::l().kies(3);
+              - lambda: lab::l().kies(2);
               - lvgl.page.show: p_proef
         - button:
             x: 86
@@ -148,7 +134,7 @@ lvgl:
               - label: {text: "WARMTEPORTRET", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
               - label: {text: "KUNST MET DE WARMTECAMERA  ·  5 PALETTEN  ·  BEWAREN OP DE MICRO-SD", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
             on_click:
-              - lambda: lab::l().kies(4);
+              - lambda: lab::l().kies(3);
               - lvgl.page.show: p_proef
         - button:
             x: 86

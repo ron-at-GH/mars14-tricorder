@@ -23,6 +23,8 @@ class VL53L1XComponent : public Component, public i2c::I2CDevice {
 
   // ---- values for the screen ----
   bool ready() const { return this->count_ > 0; }
+  // pause polling (the sensor keeps ranging, but there is no I2C traffic), e.g. in a guest program
+  void set_pauze(bool p) { this->pauze_ = p; }
   uint32_t count() const { return this->count_; }          // increases with every new measurement
   uint16_t distance_mm() const { return this->dist_; }   // calibrated (scale x reading + offset)
   void set_calibration(float k, float b) {
@@ -59,6 +61,7 @@ class VL53L1XComponent : public Component, public i2c::I2CDevice {
 
   uint8_t mode_{2};
   uint16_t budget_{50};
+  bool pauze_{false};
   uint16_t im_ms_{60};
   uint8_t polarity_{1};
   uint32_t last_poll_{0};

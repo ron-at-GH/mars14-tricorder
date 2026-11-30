@@ -158,7 +158,8 @@ struct BekendeGast {
   uint32_t kleur;
 };
 static const BekendeGast BEKEND[] = {
-    {"mars-spel", "SPELLETJESBOX", "9 SPELLEN: KANTELEN, SCHUDDEN, BLAZEN, DUEL", 0xCC99CC},
+    {"mars-modi", "M.A.R.S. MODI", "SPELLEN · WACHTPOST · WACHTER · LAB", 0xFF9900},
+    {"mars-spel", "SPELLETJESBOX", "10 SPELLEN: KANTELEN, SCHUDDEN, BLAZEN", 0xCC99CC},
     {"mars-wacht", "WACHTPOST", "KLOK · WEKKER · KUBUSTIMER · WEER", 0xFFCC66},
     {"mars-wachter", "WACHTER", "LASERSTRAAL · BEWEGING · WARMTE · LOGBOEK", 0xCC6666},
     {"mars-lab", "LAB", "DRAAIEN · SLINGER · ZINGEN · KLAPPEN · KUNST", 0x66CC66},

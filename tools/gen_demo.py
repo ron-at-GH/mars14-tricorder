@@ -234,12 +234,12 @@ SCHERM_AAN = ("auto c = id(backlight).turn_on();\nc.set_brightness(id(helder) / 
 SLAAP = [{"lambda": Lambda("auto c = id(backlight).turn_off();\nc.perform();")},
          {"lvgl.page.show": {"id": "p_slaap", "animation": "NONE"}}]
 UIT_VENSTER = "lv_obj_t *o = (lv_obj_t *) id(hm_uit);\n"
-# GASTEN (guest programs) is reachable from the main menu and from INSTELLINGEN; so_van remembers which one, so
+# MODI (guest programs, "gastmodus") is reachable from the main menu and from INSTELLINGEN; so_van remembers which one, so
 # TERUG on that page goes back exactly one step
 NAAR_GASTEN = lambda van: [{"lambda": Lambda(f"id(so_van) = {van};")},
                            {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]
 w = frame("hoofd", "HOOFDMENU", OR, PE,
-          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("GASTEN", GROEN, 1.0, NAAR_GASTEN(1)),
+          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("MODI", GROEN, 1.0, NAAR_GASTEN(1)),
            ("BEWAKING", RD, 1.2, "p_alarm"),
            ("UIT-\nZETTEN", BL, 1.0, [{"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);")}]),
            (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 1.2, None)])
@@ -303,7 +303,7 @@ inst_rij = [
     ("TIKGELUID", "id(piep_aan) = !id(piep_aan);\n"),
 ]
 w = frame("inst", "INSTELLINGEN", PE, OR,
-          [("WIFI", BL, 1, "p_wifi"), ("GASTEN", LI, 1, NAAR_GASTEN(0)), ("", BL, 1, None), terug("p_hoofd")])
+          [("WIFI", BL, 1, "p_wifi"), ("MODI", LI, 1, NAAR_GASTEN(0)), ("", BL, 1, None), terug("p_hoofd")])
 for i, (cap, code) in enumerate(inst_rij):
     cy = 46 + i * 48
     min_code = code.replace("{op}", "-").replace("{{op}}", "-")
@@ -363,7 +363,7 @@ so_start = [{"lambda": Lambda(
 so_terug = [{"if": {"condition": {"lambda": Lambda("return id(so_van) == 1;")},
                      "then": [{"lvgl.page.show": {"id": "p_hoofd", "animation": "NONE"}}],
                      "else": [{"lvgl.page.show": {"id": "p_inst", "animation": "NONE"}}]}}]
-w = frame("soft", "GASTEN", LI, BL,
+w = frame("soft", "MODI", LI, BL,
           [("VER-\nNIEUWEN", PE, 1, so_scan), ("START", GROEN, 1.4, so_start), ("", LI, 0.6, None),
            ("TERUG", RD, 1.2, so_terug)])
 w += [blok(X0, 42, XW, 30, PANEEL, 8, widgets=[label("", 10, 0, "f15", 0xFFFFFF, "LEFT_MID", id="so_info")])]
@@ -373,14 +373,14 @@ for i in range(SO_N):
     w.append(knop(X0 + (i % 2) * (SO_TW + 8), 78 + (i // 2) * (SO_TH + 6), SO_TW, SO_TH, PANEEL,
                   [label("", 12, 5, "f18", ZW, "TOP_LEFT", id=f"so_n{i}"),
                    label("", -10, 8, "f12", ZW, "TOP_RIGHT", id=f"so_r{i}"),
-                   label("", 12, -6, "f12", ZW, "BOTTOM_LEFT", id=f"so_u{i}", width=SO_TW - 22, long_mode="DOT")],
+                   label("", 12, -6, "f12", ZW, "BOTTOM_LEFT", id=f"so_u{i}", width=SO_TW - 22, height=16, long_mode="DOT")],
                   r=16, id=f"so_k{i}", hidden=True, border_color="0xFFFFFF", border_width=0,
                   actie=[{"lambda": Lambda(f"id(gast)->kies({i});")}]))
 w += [{"bar": {"id": "so_bar", "x": X0, "y": 262, "width": XW, "height": 12, "min_value": 0, "max_value": 100,
                "value": 0, "bg_color": hexc(PANEEL), "bg_opa": "COVER", "radius": 4, "animated": False,
                "hidden": True, "indicator": {"bg_color": hexc(GROEN), "radius": 4}}},
       label("", X0, 280, "f15", OR, id="so_st", width=XW, long_mode="DOT"),
-      label("TIK EEN GAST AAN EN DAN START · PROGRAMMA'S IN /APPS OP DE MICRO-SD · TERUG IN DE GAST = TERUG HIER",
+      label("TIK EEN TEGEL AAN EN DAN START · BESTANDEN IN /APPS OP DE MICRO-SD",
             X0, 302, "f12", PE)]
 page("p_soft", w, on_load=[{"lambda": Lambda("id(gast)->scan();\n" + SO_INFO)}])
 
@@ -2226,7 +2226,7 @@ for (int i = 0; i < {SO_N}; i++) {{
   const auto &a = v[i];
   // tile: title, GAST n (or why it cannot start), explanation; colour of the program, grey when invalid
   if (!a.geldig) snprintf(b, sizeof(b), "%s", a.reden.c_str());
-  else snprintf(b, sizeof(b), "GAST %d%s", i + 1, a.in_gastvak ? " · KLAAR" : "");
+  else snprintf(b, sizeof(b), "%s", a.in_gastvak ? "KLAAR" : "");
   std::string sleutel = a.titel + "|" + b + "|" + a.uitleg;
   if (sleutel != vorig[i]) {{   // only touch the labels when something changed (this runs 4x per second)
     vorig[i] = sleutel;
@@ -2349,7 +2349,7 @@ bool actief = id(al_alarm) || test;
   int st = id(al_alarm) ? ((millis() / 400) % 2 ? 3 : 2) : id(al_aan) ? 1 : 0;
   if (st != vorig) {
     vorig = st;
-    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_3);   // side column: INSTELLINGEN, SLAAP, GASTEN, BEWAKING, ...
+    lv_obj_t *l = (lv_obj_t *) id(zl_hoofd_3);   // side column: INSTELLINGEN, SLAAP, MODI, BEWAKING, ...
     lv_label_set_text(l, st >= 2 ? "BEWAKING\\nALARM!" : st == 1 ? "BEWAKING\\nAAN" : "BEWAKING\\nUIT");
     static const uint32_t kl[4] = {0xCC6666, 0x66CC66, 0xFF4444, 0x661111};
     lv_obj_set_style_bg_color(lv_obj_get_parent(l), lv_color_hex(kl[st]), 0);
@@ -2568,7 +2568,7 @@ config = {
         {"id": "gm_max_v", "type": "float", "initial_value": "0"},
         {"id": "an_pauze", "type": "bool", "initial_value": "false"},
         {"id": "huidige", "type": "int", "initial_value": "0"},
-        {"id": "so_van", "type": "int", "initial_value": "1"},          # GASTEN opened from: 1 hoofdmenu, 0 instellingen
+        {"id": "so_van", "type": "int", "initial_value": "1"},          # MODI opened from: 1 hoofdmenu, 0 instellingen
         {"id": "wb_last", "type": "uint32_t", "initial_value": "0"},
         {"id": "wb_spiegel", "type": "bool", "initial_value": "false"},
         {"id": "wb_flip", "type": "bool", "initial_value": "true"},     # 4.4: in the case the camera is upside down
@@ -2831,12 +2831,12 @@ UITLEG = {
                        "signaal en OPEN of SLOT. Tik een OPEN netwerk om er meteen mee te verbinden (wifi-energiebesparing gaat dan uit; bijvoorbeeld "
                        "onderweg); dat geldt tot de volgende herstart. Is dat netwerk 30 s weg, dan herstart M.A.R.S. vanzelf naar het thuisnetwerk. THUIS herstart naar het thuisnetwerk. INTERNET TEST controleert of het internet bereikbaar is: naam opzoeken (DNS), verbinding met 1.1.1.1 en met de Qmusic-server, met de tijd in ms. Een "
                        "beveiligd netwerk kies je via het hotspot MARS14-INSTELLEN (opent na 2 minuten zonder wifi)."),
-    "p_soft": ("ECHT", "Gasten (gastmodus; via HOOFDMENU > GASTEN of INSTELLINGEN > GASTEN): start een ander programma van "
-                       "de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart: GAST 1 "
-                       "SPELLETJESBOX (9 spellen), GAST 2 WACHTPOST (klok, wekker, kubustimer, weer), GAST 3 WACHTER "
-                       "(laserstraal, beweging, warmte), GAST 4 LAB (proefjes); onbekende programma's krijgen hun bestandsnaam, "
+    "p_soft": ("ECHT", "Modi (gastmodus; via HOOFDMENU > MODI of INSTELLINGEN > MODI): start een ander programma van "
+                       "de micro-SD en kom daarna terug. De tegels tonen de .BIN-bestanden in de map /APPS op de kaart, "
+                       "vooral M.A.R.S. MODI (MODI.BIN: SPELLETJESBOX, WACHTPOST, WACHTER en LAB in een programma, "
+                       "onderling direct wisselen); onbekende programma's krijgen hun bestandsnaam, "
                        "of titel/uitleg/kleur uit een NAAM.TXT ernaast. KLAAR = staat al in het "
-                       "gastvak. Tik een gast aan en dan START: is hij nog niet in het gastvak, dan schrijft M.A.R.S. hem "
+                       "gastvak. Tik een tegel aan en dan START: staat hij nog niet in het gastvak, dan schrijft M.A.R.S. hem "
                        "eerst naar het andere programmavak van het flashgeheugen (balk; niet uitzetten), daarna herstart hij in "
                        "het gastprogramma. Met TERUG in het gastprogramma (of gewoon uit- en aanzetten of een reset) start "
                        "M.A.R.S. weer, met alle instellingen, en komt terug op dit scherm. Programma's zet je op de kaart via "

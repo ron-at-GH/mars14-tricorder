@@ -1,5 +1,5 @@
 # =====================================================================
-#  M.A.R.S. 14 - GAST 2: WACHTPOST (desk / bedside clock)
+#  M.A.R.S. 14 - MODUS 2: WACHTPOST (desk / bedside clock; also part of modi.yaml)
 #  KLOK (time, date, moon, inside climate, CO2, air pressure + outlook, sunrise/sunset Geleen),
 #  KUBUSTIMER (lay it on a side = 5/10/25 min), WEKKER (shake = snooze), WEER (graphs, history on the SD),
 #  INSTELLINGEN (brightness, night mode, hourly chime, sound). Logic + drawing: wacht.h; hardware: basis.yaml.
@@ -38,6 +38,7 @@ esphome:
             u.w_dagen = (lv_obj_t *) id(w_dagen_t);
             u.w_info = (lv_obj_t *) id(w_info);
             u.weer_tekst = (lv_obj_t *) id(r_tekst);
+            u.weer_tekst2 = (lv_obj_t *) id(r_tekst2);
             u.weer_bereik = (lv_obj_t *) id(r_bereik_t);
             u.weer_schaal[0] = (lv_obj_t *) id(r_s0);
             u.weer_schaal[1] = (lv_obj_t *) id(r_s1);
@@ -52,6 +53,7 @@ esphome:
             u.al_tekst = (lv_obj_t *) id(al_tekst);
             wacht::post().koppel(u, id(rtc), id(temp_s), id(rv_s), id(co2_s), id(druk_s), id(backlight),
                                  id(kaart), id(spk), id(pa));
+            lcars::geluid_laden();
 
 i2c:
   # bus B: only the SCD40 (max 100 kHz), header pin 21 = GPIO47 SDA-B, pin 23 = GPIO48 SCL-B
@@ -424,7 +426,8 @@ lvgl:
         - label: {text: "CO2", text_color: 0x66CC66, align: TOP_RIGHT, x: -8, y: 180}
         - label: {id: r_s2, text: "", text_color: 0x66CC66, x: 84, y: 180}
         - label: {id: r_s3, text: "", text_color: 0x66CC66, x: 84, y: 244}
-        - label: {id: r_tekst, text: "", text_font: f24, text_color: 0xFFFFFF, long_mode: WRAP, width: 396, x: 80, y: 266}
+        - label: {id: r_tekst, text: "", text_font: f24, text_color: 0xFFFFFF, long_mode: DOT, width: 396, height: 28, x: 80, y: 266}
+        - label: {id: r_tekst2, text: "", text_color: 0xCC99CC, long_mode: DOT, width: 396, height: 18, x: 80, y: 298}
 
     # ================================================================ INSTELLINGEN
     - id: p_instel

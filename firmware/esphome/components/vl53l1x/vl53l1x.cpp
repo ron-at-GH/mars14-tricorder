@@ -208,6 +208,8 @@ bool VL53L1XComponent::set_roi_now(uint8_t n) {
 }
 
 void VL53L1XComponent::loop() {
+  if (this->pauze_)
+    return;
   uint32_t now = millis();
   if (now - this->last_poll_ < 15)
     return;

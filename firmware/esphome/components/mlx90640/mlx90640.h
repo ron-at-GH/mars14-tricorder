@@ -32,6 +32,8 @@ class MLX90640Component : public Component, public i2c::I2CDevice {
 
   // ---- values for the screen ----
   bool ready() const { return this->frames_ > 0; }          // at least one full image (both sub-pages)
+  // pause reading (no I2C traffic) while nobody needs the image, e.g. in a guest program; finishes the frame first
+  void set_pauze(bool p) { this->pauze_ = p; }
   uint32_t frame_count() const { return this->frames_; }    // increases with every new full image
   float min_temp() const { return this->min_; }
   float max_temp() const { return this->max_; }
@@ -95,6 +97,7 @@ class MLX90640Component : public Component, public i2c::I2CDevice {
   uint8_t rate_code_{3};
   float emissivity_{0.95f};
   float min_{NAN}, max_{NAN}, center_{NAN}, ta_{NAN};
+  bool pauze_{false};
   int ext_error_{0};
 
   sensor::Sensor *min_sensor_{nullptr};

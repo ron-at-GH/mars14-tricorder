@@ -240,14 +240,18 @@ inline void segment_cijfer(Pix &px, int x, int y, int w, int h, int t, int cijfe
   static const uint8_t SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
   uint8_t s = (cijfer >= 0 && cijfer <= 9) ? SEG[cijfer] : 0x40;
   int hm = h / 2;
-  auto k = [&](int bit) { return (s >> bit) & 1 ? aan : uit; };
-  px.pil(x + t / 2, y, w - t, t, t / 2, k(0));                      // a
-  px.pil(x + w - t, y + t / 2, t, hm - t / 2, t / 2, k(1));         // b
-  px.pil(x + w - t, y + hm, t, hm - t / 2, t / 2, k(2));            // c
-  px.pil(x + t / 2, y + h - t, w - t, t, t / 2, k(3));              // d
-  px.pil(x, y + hm, t, hm - t / 2, t / 2, k(4));                    // e
-  px.pil(x, y + t / 2, t, hm - t / 2, t / 2, k(5));                 // f
-  px.pil(x + t / 2, y + hm - t / 2, w - t, t, t / 2, k(6));         // g
+  // the unlit segments first, then the lit ones on top (an unlit middle bar must never cut into a lit one)
+  for (int pass = 0; pass < 2; pass++) {
+    auto teken = [&](int bit) { return (((s >> bit) & 1) != 0) == (pass == 1); };
+    uint16_t k = pass == 1 ? aan : uit;
+    if (teken(0)) px.pil(x + t / 2, y, w - t, t, t / 2, k);                      // a
+    if (teken(1)) px.pil(x + w - t, y + t / 2, t, hm - t / 2, t / 2, k);         // b
+    if (teken(2)) px.pil(x + w - t, y + hm, t, hm - t / 2, t / 2, k);            // c
+    if (teken(3)) px.pil(x + t / 2, y + h - t, w - t, t, t / 2, k);              // d
+    if (teken(4)) px.pil(x, y + hm, t, hm - t / 2, t / 2, k);                    // e
+    if (teken(5)) px.pil(x, y + t / 2, t, hm - t / 2, t / 2, k);                 // f
+    if (teken(6)) px.pil(x + t / 2, y + hm - t / 2, w - t, t, t / 2, k);         // g
+  }
 }
 
 // ---------------------------------------------------------------- sound
@@ -262,13 +266,17 @@ class Geluid {
   static constexpr size_t MAX = SR * 8 / 10;  // 0.8 s per call
   float amp = 3200.0f;                        // about -20 dBFS, like the M.A.R.S. clicks
 
+  // one shared instance for all modes (lcars::geluid()); every mode may call koppel, nothing is overwritten by null
   void koppel(esphome::speaker::Speaker *s, esphome::output::BinaryOutput *pa,
               esphome::microphone::Microphone *m = nullptr) {
-    this->spk_ = s;
-    this->pa_ = pa;
-    this->mic_ = m;
+    if (s != nullptr)
+      this->spk_ = s;
+    if (pa != nullptr)
+      this->pa_ = pa;
+    if (m != nullptr)
+      this->mic_ = m;
   }
-  // sound on / muted (the speaker keeps running, the amplifier switches)
+  // beeps on / muted (alarms play anyway: speel(..., true))
   void zet(bool aan) {
     this->aan_ = aan;
     if (!this->mic_modus_)
@@ -296,7 +304,9 @@ class Geluid {
     }
   }
   bool mic_modus() const { return this->mic_modus_; }
-  void speel(std::initializer_list<Toon> tonen) { this->speel(std::vector<Toon>(tonen)); }
+  void speel(std::initializer_list<Toon> tonen, bool ook_stil = false) {
+    this->speel(std::vector<Toon>(tonen), ook_stil);
+  }
   void speel(const std::vector<Toon> &tonen, bool ook_stil = false) {
     if ((!this->aan_ && !ook_stil) || this->spk_ == nullptr || this->mic_modus_)
       return;
@@ -323,19 +333,17 @@ class Geluid {
   }
 
  protected:
+  // the speaker keeps running (silence when nothing plays) and the amplifier stays on: no start-up delay, and
+  // alarms sound even when the beeps are muted
   void spreker_() {
-    if (this->spk_ != nullptr && !this->gestart_ && (this->aan_ || this->altijd_)) {
+    if (this->spk_ != nullptr && !this->gestart_) {
       this->spk_->set_audio_stream_info(esphome::audio::AudioStreamInfo(16, 2, SR));
       this->spk_->set_volume(0.678f);  // ES8311 reg 0x32 = 173 = -9 dB (M.A.R.S. volume step 2)
       this->spk_->start();
       this->gestart_ = true;
     }
-    if (this->pa_ != nullptr) {
-      if (this->aan_ || this->altijd_)
-        this->pa_->turn_on();
-      else
-        this->pa_->turn_off();
-    }
+    if (this->pa_ != nullptr)
+      this->pa_->turn_on();
   }
   esphome::speaker::Speaker *spk_{nullptr};
   esphome::output::BinaryOutput *pa_{nullptr};
@@ -371,35 +379,54 @@ class Mic {
     int w = this->schrijf_.load();
     for (int i = 0; i < N; i++)
       x[i] = this->ring_[(w + i) % N];
-    float e = 0;
+    // remove the DC offset of the microphone, then check there is enough signal
+    float gem = 0;
     for (int i = 0; i < N; i++)
+      gem += x[i];
+    gem /= N;
+    float e = 0;
+    for (int i = 0; i < N; i++) {
+      x[i] -= gem;
       e += x[i] * x[i];
-    if (e < N * 1e-6f)
-      return 0;
-    // normalised autocorrelation for 80..1000 Hz, first strong peak
-    int lo = SR16 / 1000, hi = SR16 / 80, best = -1;
-    float bestv = 0;
-    const int M = N - hi;
-    float e0 = 0;
-    for (int i = 0; i < M; i++)
-      e0 += x[i] * x[i];
-    for (int lag = lo; lag <= hi; lag++) {
-      float s = 0, e1 = 0;
-      for (int i = 0; i < M; i++) {
-        s += x[i] * x[i + lag];
-        e1 += x[i + lag] * x[i + lag];
-      }
-      float r = s / sqrtf(e0 * e1 + 1e-12f);
-      if (r > bestv) {
-        bestv = r;
-        best = lag;
-      }
-      if (bestv > 0.85f && r < bestv - 0.1f)
-        break;  // past the first strong peak
     }
-    if (best < 0 || bestv < 0.6f)
+    if (e < N * 2e-6f)
       return 0;
-    return (float) SR16 / best;
+    // YIN (de Cheveigné & Kawahara): difference function, cumulative mean normalised, first dip below 0.15.
+    // Plain autocorrelation is always highest at the shortest lag for a smooth (voice) signal: that gave 1000 Hz.
+    const int lo = SR16 / 1000, hi = SR16 / 70, M = N - hi;
+    static float d[SR16 / 70 + 2];
+    d[0] = 1;
+    float som = 0;
+    int tau = -1;
+    for (int t = 1; t <= hi; t++) {
+      float s = 0;
+      for (int i = 0; i < M; i++) {
+        float v = x[i] - x[i + t];
+        s += v * v;
+      }
+      som += s;
+      d[t] = som > 0 ? s * t / som : 1;
+      if (tau < 0 && t >= lo + 1 && d[t - 1] < 0.15f && d[t] >= d[t - 1])
+        tau = t - 1;  // local minimum after dropping below the threshold
+    }
+    if (tau < 0) {  // no clear dip: take the global minimum if it is good enough
+      float best = 1;
+      for (int t = lo; t <= hi; t++)
+        if (d[t] < best) {
+          best = d[t];
+          tau = t;
+        }
+      if (best > 0.3f)
+        return 0;
+    }
+    // parabolic interpolation around the dip
+    float t = tau;
+    if (tau > 1 && tau < hi) {
+      float a = d[tau - 1], b = d[tau], c = d[tau + 1], noemer = a - 2 * b + c;
+      if (fabsf(noemer) > 1e-9f)
+        t = tau + 0.5f * (a - c) / noemer;
+    }
+    return (float) SR16 / t;
   }
 
  protected:
@@ -433,6 +460,24 @@ class Mic {
   float acc_ = 0;
   int dec_ = 0;
 };
+
+// one speaker / microphone for all modes; the mute setting is shared (NVS "mars_modi")
+inline Geluid &geluid() {
+  static Geluid g;
+  return g;
+}
+inline Mic &mic() {
+  static Mic m;
+  return m;
+}
+inline void geluid_laden() { geluid().zet(nvs_lees("mars_modi", "geluid", 1) != 0); }
+inline bool wissel_geluid() {
+  bool aan = !geluid().aan();
+  geluid().zet(aan);
+  nvs_schrijf("mars_modi", "geluid", aan ? 1 : 0);
+  geluid().speel({{1320, 40}, {1760, 60}});
+  return aan;
+}
 
 // ---------------------------------------------------------------- how M.A.R.S. is held
 // screen axes (measured 19-11): a_r = to the right, a_u = to the top of the screen, a_o = out of the screen

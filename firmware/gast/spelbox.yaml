@@ -1,7 +1,8 @@
 # =====================================================================
-#  M.A.R.S. 14 - GAST 1: SPELLETJESBOX (v2, nine own games)
+#  M.A.R.S. 14 - MODUS 1: SPELLETJESBOX (ten own games; also part of modi.yaml)
 #  Menu 1: SONDE, STROOMKANAAL, REACTORBALANS (tilt), SIGNAALJACHT (touch)
-#  Menu 2: DOBBELBAK, ORAKEL (shake), ZWEEFSONDE (blow), DUEL (2 players), WARMTEJACHT (thermal camera)
+#  Menu 2: DOBBELBAK, ORAKEL (shake), ZWEEFSONDE (blow), DUEL (2 players), WARMTEJACHT (thermal camera),
+#          TOONTREFFER (sing)
 #  Game logic + drawing: spel.h (one LVGL canvas, buffer in PSRAM), helpers: gast.h, hardware: basis.yaml.
 #  Records + sound setting: own NVS namespace "mars_spel" (no ESPHome preferences: M.A.R.S. shares the NVS).
 #  Started from M.A.R.S.: INSTELLINGEN > SOFTWARE. TERUG NAAR M.A.R.S. selects the home slot and restarts;
@@ -40,7 +41,9 @@ esphome:
             u.rec[6] = (lv_obj_t *) id(mn_rec6);
             u.rec[7] = (lv_obj_t *) id(mn_rec7);
             u.rec[8] = (lv_obj_t *) id(mn_rec8);
+            u.rec[9] = (lv_obj_t *) id(mn_rec9);
             spel::box().koppel(u, id(spk), id(pa), id(mic), id(mlx));
+            lcars::geluid_laden();
 
 # thermal camera for WARMTEJACHT (own component, as in M.A.R.S.)
 mlx90640:
@@ -89,7 +92,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "SPELLETJESBOX", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "SPELLEN", text_font: f44, text_color: 0xCC99CC, align: TOP_RIGHT, x: -4, y: 14}
         - label: {text: "1 · KANTELEN + AANRAKEN", text_color: 0x9999FF, x: 128, y: 38}
         - button:
             x: 0
@@ -204,7 +207,7 @@ lvgl:
         - obj: {x: 74, y: 0, width: 24, height: 34, bg_color: 0x9999FF, radius: 0, clickable: false, scrollable: false}
         - obj: {x: 74, y: 14, width: 48, height: 44, bg_color: 0x000000, radius: 18, clickable: false, scrollable: false}
         - obj: {x: 98, y: 0, width: 382, height: 14, bg_color: 0xCC99CC, radius: 0, clickable: false, scrollable: false}
-        - label: {text: "SPELLETJESBOX", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
+        - label: {text: "SPELLEN", text_font: f44, text_color: 0x9999FF, align: TOP_RIGHT, x: -4, y: 14}
         - label: {text: "2 · SCHUDDEN + ZINTUIGEN", text_color: 0xCC99CC, x: 128, y: 38}
         - button:
             x: 0
@@ -303,12 +306,25 @@ lvgl:
             widgets:
               - label: {text: "WARMTEJACHT", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
               - label: {id: mn_rec8, text: "", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
-              - label: {text: "WARMTECAMERA", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -5}
+              - label: {text: "CAMERA", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -5}
             on_click:
               - lambda: spel::box().kies(8);
               - lvgl.page.show: p_spel
-        - obj: {x: 286, y: 194, width: 190, height: 56, bg_color: 0x1C1C26, radius: 20, clickable: false, scrollable: false}
-        - label: {text: "SCHUDDEN = DOBBELEN\nEN HET ORAKEL WEKKEN", text_color: 0x555566, x: 302, y: 204}
+        - button:
+            x: 286
+            y: 194
+            width: 190
+            height: 56
+            radius: 20
+            bg_color: 0x9999FF
+            pressed: {bg_color: 0xFFFFFF}
+            widgets:
+              - label: {text: "TOONTREFFER", text_font: f24, text_color: 0x000000, align: TOP_LEFT, x: 16, y: 3}
+              - label: {id: mn_rec9, text: "", text_color: 0x000000, align: BOTTOM_LEFT, x: 16, y: -5}
+              - label: {text: "ZINGEN", text_color: 0x000000, align: BOTTOM_RIGHT, x: -16, y: -5}
+            on_click:
+              - lambda: spel::box().kies(9);
+              - lvgl.page.show: p_spel
         - button:
             x: 86
             y: 258

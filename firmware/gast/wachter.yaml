@@ -1,5 +1,5 @@
 # =====================================================================
-#  M.A.R.S. 14 - GAST 3: WACHTER (guard)
+#  M.A.R.S. 14 - MODUS 3: WACHTER (guard; also part of modi.yaml)
 #  Laser beam as trip wire (ALARM or TELLER = visitor counter), movement (IMU), heat (thermal camera).
 #  Events with time in a list and in /sd/MARS14/WACHTER.CSV. Disarm with a 4-digit PIN (default 1414).
 #  Logic + drawing: wachter.h; hardware: basis.yaml. Settings: own NVS namespace "mars_wachter".
@@ -48,6 +48,7 @@ esphome:
             u.pin_titel = (lv_obj_t *) id(pin_titel);
             u.pin_code = (lv_obj_t *) id(pin_code);
             wachter::w().koppel(u, id(rtc), id(laser), id(mlx), id(backlight), id(kaart), id(spk), id(pa));
+            lcars::geluid_laden();
 
 mars_sd:
   id: kaart

@@ -34,7 +34,7 @@ struct Ui {
   lv_obj_t *datum = nullptr, *tA = nullptr, *tB = nullptr, *tC = nullptr, *tD = nullptr, *kB = nullptr, *kC = nullptr;
   lv_obj_t *t_start = nullptr, *t_kubus = nullptr, *t_info = nullptr;
   lv_obj_t *w_aan = nullptr, *w_dagen = nullptr, *w_info = nullptr;
-  lv_obj_t *weer_tekst = nullptr, *weer_bereik = nullptr, *weer_schaal[4] = {};
+  lv_obj_t *weer_tekst = nullptr, *weer_tekst2 = nullptr, *weer_bereik = nullptr, *weer_schaal[4] = {};
   lv_obj_t *i_helder = nullptr, *i_nacht = nullptr, *i_uur = nullptr, *i_geluid = nullptr;
   lv_obj_t *al_ov = nullptr, *al_titel = nullptr, *al_tekst = nullptr;
 };
@@ -46,7 +46,7 @@ struct Monster {
 
 class Post {
  public:
-  Geluid geluid;
+  Geluid &geluid = lcars::geluid();  // shared by all modes
 
   void koppel(const Ui &u, esphome::time::RealTimeClock *rtc, esphome::sensor::Sensor *temp,
               esphome::sensor::Sensor *rv, esphome::sensor::Sensor *co2, esphome::sensor::Sensor *druk,
@@ -70,17 +70,18 @@ class Post {
     this->uurslag_ = nvs_lees("uur", 0) != 0;
     this->t_duur_ = nvs_lees("t_duur", 300);
     this->kubus_ = nvs_lees("kubus", 1) != 0;
-    this->geluid.zet(nvs_lees("geluid", 1) != 0);
     this->t_rest_ = this->t_duur_;
     this->laad_geschiedenis_ = true;
     this->labels_();
   }
 
   // ---- pages ----
+  // p = -1: another mode is on screen (WACHTPOST then only keeps time, alarm, timer and samples)
   void pagina(int p) {
     this->pagina_ = p;
     this->wakker_tot_ = esphome::millis() + 30000;
     this->teken_nu_ = true;
+    this->laatste_helder_ = -1;  // take over the backlight again
     this->labels_();
   }
 
@@ -160,9 +161,7 @@ class Post {
     this->labels_();
   }
   void instel_geluid() {
-    this->geluid.zet(!this->geluid.aan());
-    nvs_schrijf("geluid", this->geluid.aan());
-    this->geluid.speel({{1320, 40}, {1760, 60}});
+    lcars::wissel_geluid();
     this->labels_();
   }
   void alarm_stop() {
@@ -278,7 +277,7 @@ class Post {
 
   // ---------------------------------------------------------------- labels (text widgets)
   void labels_() {
-    char b[96];
+    char b[192];
     zet_tekst(this->ui_.t_start, this->t_loopt_ ? "PAUZE" : "START");
     zet_tekst(this->ui_.t_kubus, this->kubus_ ? "KUBUS\nAAN" : "KUBUS\nUIT");
     zet_tekst(this->ui_.t_info, this->kubus_ ? "KUBUS: LINKERZIJKANT OMLAAG = 5 MIN  ·  RECHTERZIJKANT = 10 MIN\n"
@@ -367,6 +366,8 @@ class Post {
     return this->nacht_ && nu.is_valid() && (nu.hour >= 23 || nu.hour < 7);
   }
   void licht_stap_(const esphome::ESPTime &nu, bool tijd_ok, uint32_t nu_ms) {
+    if (this->pagina_ < 0 && !this->belt_)
+      return;  // another mode owns the backlight
     static const float HELDER[4] = {0.2f, 0.45f, 0.75f, 1.0f};
     float b = HELDER[this->helder_];
     bool wakker = nu_ms < this->wakker_tot_;
@@ -738,12 +739,13 @@ class Post {
     float p = waarde_(this->druk_);
     float dp3 = tijd_ok ? p - this->druk_geleden_(nu.timestamp, 3) : NAN;
     char b[120];
+    zet_tekst(this->ui_.weer_tekst, this->verwachting_(p, dp3));
     if (std::isnan(dp3))
-      snprintf(b, sizeof(b), "%s\nTREND OVER 3 UUR: NOG TE WEINIG METINGEN", this->verwachting_(p, dp3).c_str());
+      snprintf(b, sizeof(b), "TREND OVER 3 UUR: NOG TE WEINIG METINGEN (ELKE 5 MIN EEN NIEUWE)");
     else
-      snprintf(b, sizeof(b), "%s\nLUCHTDRUK %+.1f HPA IN 3 UUR", this->verwachting_(p, dp3).c_str(), dp3);
+      snprintf(b, sizeof(b), "LUCHTDRUK %+.1f HPA IN 3 UUR", dp3);
     komma(b);
-    zet_tekst(this->ui_.weer_tekst, b);
+    zet_tekst(this->ui_.weer_tekst2, b);
   }
 };
 

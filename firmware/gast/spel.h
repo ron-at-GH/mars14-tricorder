@@ -19,12 +19,12 @@ inline int nvs_lees(const char *k, int d) { return lcars::nvs_lees("mars_spel", 
 inline void nvs_schrijf(const char *k, int v) { lcars::nvs_schrijf("mars_spel", k, v); }
 
 enum Fase : uint8_t { KLAAR = 0, AFTEL, BEZIG, AF };
-enum SpelNr : uint8_t { SONDE = 0, KANAAL, REACTOR, SIGNAAL, DOBBEL, ORAKEL, ZWEEF, DUEL, WARMTE, N_SPEL };
+enum SpelNr : uint8_t { SONDE = 0, KANAAL, REACTOR, SIGNAAL, DOBBEL, ORAKEL, ZWEEF, DUEL, WARMTE, TOON, N_SPEL };
 constexpr int N = N_SPEL;
-inline const char *const NAAM[N] = {"SONDE",     "STROOMKANAAL", "REACTORBALANS", "SIGNAALJACHT", "DOBBELBAK",
-                                    "ORAKEL",    "ZWEEFSONDE",   "DUEL",          "WARMTEJACHT"};
-inline const char *const KORT[N] = {"SONDE", "KANAAL", "REACTOR", "SIGNAAL", "DOBBELBAK",
-                                    "ORAKEL", "ZWEEFSONDE", "DUEL", "WARMTEJACHT"};
+inline const char *const NAAM[N] = {"SONDE",  "STROOMKANAAL", "REACTORBALANS", "SIGNAALJACHT", "DOBBELBAK",
+                                    "ORAKEL", "ZWEEFSONDE",   "DUEL",          "WARMTEJACHT",  "TOONTREFFER"};
+inline const char *const KORT[N] = {"SONDE",      "KANAAL", "REACTOR",     "SIGNAAL",    "DOBBELBAK",
+                                    "ORAKEL", "ZWEEFSONDE", "DUEL", "WARMTEJACHT", "TOONTREFFER"};
 inline const char *const UITLEG[N] = {
     "KANTEL M.A.R.S. EN LAAT DE SONDE ROLLEN.\nVANG DE OPLICHTENDE MEETPUNTEN EN ONTWIJK DE RODE "
     "STORINGEN.\nEEN BOTSING KOST 5 SECONDEN. JE HEBT 60 SECONDEN.",
@@ -35,7 +35,7 @@ inline const char *const UITLEG[N] = {
     "TIK DE RODE SIGNALEN WEG VOORDAT ZE DE KERN RAKEN.\nDE KERN HEEFT DRIE SCHILDEN.\n"
     "HET WORDT STEEDS DRUKKER.",
     "SCHUD M.A.R.S. EN DE STENEN ROLLEN (OF TIK WERP).\nTIK EEN STEEN AAN OM HEM VAST TE HOUDEN.\n"
-    "ONDERAAN KIES JE 1 TOT 5 STENEN.",
+    "ONDERAAN KIES JE 1 TOT 6 STENEN.",
     "STEL HARDOP EEN JA/NEE-VRAAG EN SCHUD M.A.R.S.\nDE SENSOREN ANALYSEREN EN GEVEN ANTWOORD.\n"
     "(ALLEEN VOOR DE GEZELLIGHEID.)",
     "BLAAS IN DE MICROFOON (LINKS ONDERAAN) EN DE SONDE STIJGT.\nHOUD HEM IN HET LILA VENSTER, DAT OP EN NEER "
@@ -43,12 +43,15 @@ inline const char *const UITLEG[N] = {
     "TWEE SPELERS: LINKS EN RECHTS VAN HET SCHERM.\nWACHT TOT HET SCHERM OPLICHT EN TIK DAN OP JE EIGEN KANT.\n"
     "TE VROEG = PUNT VOOR DE ANDER. WIE EERST 5 HEEFT, WINT.",
     "DE VERSTOPPER RICHT OP IETS WARMS (KOP THEE, HAND) EN TIKT VASTLEGGEN.\nDAARNA ZOEKT DE ANDER MET "
-    "ALLEEN DE WARMTEMETER EN DE PIEPJES.\nHOE SNELLER GEVONDEN, HOE BETER."};
-inline const char *const SLEUTEL[N] = {"rec0", "rec1", "rec2", "rec3", "rec4", "rec5", "rec6", "rec7", "rec8"};
-inline const bool KANTEL[N] = {true, true, true, false, false, false, false, false, false};
-inline const bool AFTELLEN[N] = {true, true, true, true, false, false, true, false, false};
-inline const bool HEEFT_RECORD[N] = {true, true, true, true, false, false, true, true, true};
-inline const bool LAGER_BETER[N] = {false, false, false, false, false, false, false, true, true};
+    "ALLEEN DE WARMTEMETER EN DE PIEPJES.\nHOE SNELLER GEVONDEN, HOE BETER.",
+    "M.A.R.S. SPEELT EEN TOON. ZING OF NEURIE HEM NA (EEN OCTAAF HOGER OF LAGER MAG).\nDE NAALD TOONT HOE "
+    "ZUIVER JE ZINGT: GROEN = RAAK.\n5 RONDES, PER RONDE TOT 100 PUNTEN."};
+inline const char *const SLEUTEL[N] = {"rec0", "rec1", "rec2", "rec3", "rec4",
+                                       "rec5", "rec6", "rec7", "rec8", "rec9"};
+inline const bool KANTEL[N] = {true, true, true, false, false, false, false, false, false, false};
+inline const bool AFTELLEN[N] = {true, true, true, true, false, false, true, false, false, false};
+inline const bool HEEFT_RECORD[N] = {true, true, true, true, false, false, true, true, true, true};
+inline const bool LAGER_BETER[N] = {false, false, false, false, false, false, false, true, true, false};
 
 inline const char *const ORAKEL_ANTWOORD[] = {
     "JA. DE SENSOREN ZIJN HET EENS.",
@@ -109,8 +112,8 @@ struct Steen {
 
 class Box {
  public:
-  Geluid geluid;
-  Mic mic;
+  Geluid &geluid = lcars::geluid();  // shared by all modes
+  Mic &mic = lcars::mic();
   bool actief = false;  // the game page is on screen
 
   // ---- set-up (on_boot) ----
@@ -125,8 +128,7 @@ class Box {
       this->rec_[i] = nvs_lees(SLEUTEL[i], 0);
     this->geluid.koppel(spk, pa, m);
     this->mic.koppel(m);
-    this->geluid.zet(nvs_lees("geluid", 1) != 0);
-    this->n_st_ = std::max(1, std::min(5, nvs_lees("dbn", 3)));
+    this->n_st_ = std::max(1, std::min(MAX_ST, nvs_lees("dbn", 3)));
     this->toon_geluid_();
     this->menu_toon();
   }
@@ -137,23 +139,21 @@ class Box {
     this->actief = false;
     this->fase_ = KLAAR;
     this->geluid.mic_modus(false);
+    this->toon_geluid_();  // another mode may have changed it
     char b[40];
     for (int i = 0; i < N; i++) {
       if (!HEEFT_RECORD[i] || this->ui_.rec[i] == nullptr)
         continue;
       if (this->rec_[i] == 0)
-        snprintf(b, sizeof(b), "NOG GEEN RECORD");
+        snprintf(b, sizeof(b), "GEEN RECORD");
       else
         snprintf(b, sizeof(b), "RECORD %s", this->record_tekst_(i, this->rec_[i]).c_str());
       zet_tekst(this->ui_.rec[i], b);
     }
   }
   void wissel_geluid() {
-    bool aan = !this->geluid.aan();
-    this->geluid.zet(aan);
-    nvs_schrijf("geluid", aan ? 1 : 0);
+    lcars::wissel_geluid();
     this->toon_geluid_();
-    this->geluid.speel({{1320, 40}, {1760, 60}});
   }
   void klik() { this->geluid.speel({{1800, 30}}); }
 
@@ -165,6 +165,7 @@ class Box {
   void pagina_open() {
     this->actief = true;
     this->t_vorig_ = esphome::millis();
+    this->toon_geluid_();
   }
   void start_knop() {
     if (!AFTELLEN[this->spel_]) {
@@ -257,6 +258,7 @@ class Box {
       case ORAKEL: this->stap_orakel_(dt); break;
       case ZWEEF: this->stap_zweef_(dt); break;
       case DUEL: this->stap_duel_(dt); break;
+      case TOON: this->stap_toon_(dt); break;
       default: this->stap_warmte_(dt); break;
     }
     if (this->fase_ == BEZIG) {
@@ -278,7 +280,7 @@ class Box {
   }
 
  protected:
-  static constexpr int MAXSTOR = 8, MAXSIG = 16, MAXEFF = 8, RING = 512, SPOOR = 160;
+  static constexpr int MAXSTOR = 8, MAXSIG = 16, MAXEFF = 8, RING = 512, SPOOR = 160, MAX_ST = 6;
 
   Ui ui_;
   int W = 0, H = 0;
@@ -312,7 +314,7 @@ class Box {
   float spawn_ = 1;
   int schild_ = 3;
   // DOBBELBAK
-  Steen st_[5];
+  Steen st_[MAX_ST];
   int n_st_ = 3;
   bool gerold_ = false;
   float rammel_t_ = 0, klik_t_ = 0;
@@ -332,6 +334,9 @@ class Box {
   int wj_fase_ = 0;
   float wj_doel_ = 0, wj_omg_ = 0, wj_mid_ = NAN, wj_gem_ = NAN, wj_t_ = 0, wj_raak_ = 0, wj_piep_ = 0, wj_q_ = 0,
         wj_melding_t_ = 0;
+  // TOONTREFFER
+  int tt_fase_ = 0, tt_ronde_ = 0, tt_totaal_ = 0, tt_meet_ = 0, tt_raak_ = 0;
+  float tt_ref_ = 220, tt_t_ = 0, tt_cent_ = NAN, tt_hz_ = 0, tt_meet_t_ = 0;
 
   // ---------------------------------------------------------------- common
   std::string record_tekst_(int spel, int v) const {
@@ -355,6 +360,7 @@ class Box {
       case ZWEEF: return (int) (this->zin_ * 10);
       case DUEL: return this->du_best_;
       case WARMTE: return (int) (this->wj_t_ * 10);
+      case TOON: return this->tt_totaal_;
       default: return 0;
     }
   }
@@ -381,6 +387,7 @@ class Box {
       case ORAKEL: this->start_orakel_(); break;
       case ZWEEF: this->start_zweef_(); break;
       case DUEL: this->start_duel_(); break;
+      case TOON: this->start_toon_(); break;
       default: this->start_warmte_(); break;
     }
     this->t_spel_ = 0;
@@ -419,10 +426,17 @@ class Box {
         k = "VRAAG";
       else if (this->spel_ == WARMTE)
         k = "VAST-\nLEGGEN";
+      else if (this->spel_ == TOON)
+        k = "HER-\nHAAL";
       zet_tekst(this->ui_.start_t, k);
+      if (this->spel_ == TOON)
+        this->volgende_ronde_();
       return;
     }
     switch (this->spel_) {
+      case TOON:
+        this->herhaal_toon_();
+        break;
       case DOBBEL:
         this->werp_(0.6f);
         break;
@@ -515,6 +529,9 @@ class Box {
       case DUEL:
         snprintf(b, sizeof(b), "LINKS %d : %d RECHTS", this->du_score_[0], this->du_score_[1]);
         break;
+      case TOON:
+        snprintf(b, sizeof(b), "RONDE %d/5  ·  TOTAAL %d", std::max(1, this->tt_ronde_), this->tt_totaal_);
+        break;
       default: {
         if (this->wj_fase_ == 2) {
           int z = (int) (this->wj_t_ * 10);
@@ -548,13 +565,122 @@ class Box {
       case ORAKEL: this->teken_orakel_(px); break;
       case ZWEEF: this->teken_zweef_(px); break;
       case DUEL: this->teken_duel_(px); break;
+      case TOON: this->teken_toon_(px); break;
       default: this->teken_warmte_(px); break;
     }
     lv_obj_invalidate(this->ui_.doek);
   }
 
+  // ================================================================ 9 TOONTREFFER (speaker, then microphone)
+  static const char *noot_naam_(float hz) {
+    static const char *const NM[12] = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
+    int n = (int) lroundf(12 * log2f(hz / 440.0f));
+    return NM[((n % 12) + 12) % 12];
+  }
+  void start_toon_() {
+    this->tt_fase_ = 0;
+    this->tt_ronde_ = 0;
+    this->tt_totaal_ = 0;
+    this->tt_cent_ = NAN;
+  }
+  void herhaal_toon_() {
+    if (this->tt_fase_ != 2)
+      return;
+    this->geluid.mic_modus(false);
+    this->geluid.speel({{this->tt_ref_, 1100}});
+    this->tt_fase_ = 1;
+    this->tt_t_ = 0;
+    this->tt_meet_ = this->tt_raak_ = 0;
+  }
+  void volgende_ronde_() {
+    static const float NOTEN[] = {196.0f, 220.0f, 246.9f, 261.6f, 293.7f, 329.6f, 349.2f, 392.0f};
+    this->tt_ref_ = NOTEN[rnd_int(8)];
+    this->tt_ronde_++;
+    this->geluid.mic_modus(false);
+    this->geluid.speel({{this->tt_ref_, 1100}});
+    this->tt_fase_ = 1;
+    this->tt_t_ = 0;
+    this->tt_meet_ = this->tt_raak_ = 0;
+    this->tt_cent_ = NAN;
+  }
+  void stap_toon_(float dt) {
+    this->tt_t_ += dt;
+    char b[64];
+    switch (this->tt_fase_) {
+      case 1:  // the note sounds
+        snprintf(b, sizeof(b), "LUISTER: %s", noot_naam_(this->tt_ref_));
+        this->groot_(b);
+        if (this->tt_t_ > 1.3f) {
+          this->geluid.mic_modus(true);
+          this->tt_fase_ = 2;
+          this->tt_t_ = 0;
+          this->tt_meet_t_ = 0;
+        }
+        break;
+      case 2:  // sing it back (3 s)
+        snprintf(b, sizeof(b), "ZING: %s", noot_naam_(this->tt_ref_));
+        this->groot_(b);
+        this->tt_meet_t_ += dt;
+        if (this->tt_t_ > 0.3f && this->tt_meet_t_ >= 0.1f) {
+          this->tt_meet_t_ = 0;
+          float hz = this->mic.toonhoogte();
+          this->tt_hz_ = hz;
+          this->tt_meet_++;
+          if (hz > 0) {
+            float c = 1200 * log2f(hz / this->tt_ref_);
+            while (c > 600)
+              c -= 1200;
+            while (c < -600)
+              c += 1200;
+            this->tt_cent_ = c;
+            if (fabsf(c) < 30)
+              this->tt_raak_++;
+          } else {
+            this->tt_cent_ = NAN;
+          }
+        }
+        if (this->tt_t_ > 3.3f) {
+          int punten = this->tt_meet_ ? (int) (100.0f * this->tt_raak_ / this->tt_meet_ + 0.5f) : 0;
+          this->tt_totaal_ += punten;
+          this->geluid.mic_modus(false);
+          snprintf(b, sizeof(b), "RONDE %d: %d PUNTEN", this->tt_ronde_, punten);
+          this->groot_(b);
+          this->geluid.speel({{punten >= 50 ? 1568.0f : 523.0f, 120}});
+          this->tt_fase_ = 3;
+          this->tt_t_ = 0;
+        }
+        break;
+      case 3:  // result of the round
+        if (this->tt_t_ > 1.8f) {
+          if (this->tt_ronde_ < 5)
+            this->volgende_ronde_();
+          else
+            this->einde_("UITSLAG");
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  void teken_toon_(Pix &px) {
+    px.vul(k565(ZW));
+    // tuner arc -100..+100 cent, green zone ±30
+    float cx = px.w / 2.0f, cy = 214, r = 120;
+    px.boog(cx, cy, r, 14, PI_F * 0.15f, PI_F * 0.85f, k565(DONKER));
+    float z = 30.0f / 100 * PI_F * 0.35f;
+    px.boog(cx, cy, r, 14, PI_F / 2 - z, PI_F / 2 + z, k565(GR));
+    if (this->tt_fase_ == 2 && !std::isnan(this->tt_cent_)) {
+      float c = std::max(-100.0f, std::min(100.0f, this->tt_cent_));
+      float a = PI_F / 2 - c / 100 * PI_F * 0.35f;
+      px.lijn(cx, cy, cx + cosf(a) * (r + 6), cy - sinf(a) * (r + 6), 3, k565(fabsf(c) < 30 ? GR : OR));
+    }
+    px.schijf(cx, cy, 10, k565(LI));
+    for (int i = 0; i < 5; i++)  // rounds
+      px.schijf(cx - 150 + i * 22, 236, 6, k565(i < this->tt_ronde_ ? PE : DONKER));
+  }
+
   // ================================================================ 4 DOBBELBAK
-  static constexpr int STRIP = 36;  // bottom strip with the 1..5 choice
+  static constexpr int STRIP = 36;  // bottom strip with the 1..6 choice
   static constexpr float ZIJDE = 54;
   int veld_h_() const { return this->H - STRIP; }
   void start_dobbel_() {
@@ -563,13 +689,16 @@ class Box {
     this->gerold_ = false;
   }
   void leg_neer_() {
-    float stap = std::min(78.0f, (this->W - 40.0f) / this->n_st_);
-    float x0 = this->W / 2.0f - stap * (this->n_st_ - 1) / 2.0f;
-    for (int i = 0; i < 5; i++) {
+    // one row up to 4 dice, two rows (3 + 3, 3 + 2) above that
+    int per_rij = this->n_st_ <= 4 ? this->n_st_ : 3;
+    int rijen = (this->n_st_ + per_rij - 1) / per_rij;
+    for (int i = 0; i < MAX_ST; i++) {
       Steen &s = this->st_[i];
       s = Steen{};
-      s.x = x0 + i * stap;
-      s.y = this->veld_h_() / 2.0f;
+      int rij = i / per_rij, in_rij = std::min(per_rij, this->n_st_ - rij * per_rij);
+      float stap = 82;
+      s.x = this->W / 2.0f + ((i % per_rij) - (in_rij - 1) / 2.0f) * stap;
+      s.y = this->veld_h_() / 2.0f + (rij - (rijen - 1) / 2.0f) * 76;
       s.a = rnd(-0.25f, 0.25f);
       s.oog = 1 + rnd_int(6);
     }
@@ -716,7 +845,7 @@ class Box {
     }
   }
   void uitslag_dobbel_() {
-    int n = this->n_st_, o[5], som = 0;
+    int n = this->n_st_, o[MAX_ST], som = 0;
     for (int i = 0; i < n; i++) {
       o[i] = this->st_[i].oog;
       som += o[i];
@@ -772,8 +901,8 @@ class Box {
     }
   }
   int strip_index_(int x) const {
-    const int pw = 60, gap = 10, x0 = (this->W - (5 * pw + 4 * gap)) / 2;
-    for (int i = 0; i < 5; i++)
+    const int pw = 52, gap = 8, x0 = (this->W - (MAX_ST * pw + (MAX_ST - 1) * gap)) / 2;
+    for (int i = 0; i < MAX_ST; i++)
       if (x >= x0 + i * (pw + gap) - gap / 2 && x < x0 + i * (pw + gap) + pw + gap / 2)
         return i;
     return -1;
@@ -836,13 +965,13 @@ class Box {
       this->bewaar_(px);
     }
     // choice 1..5 (pills with dots)
-    const int pw = 60, gap = 10, x0 = (px.w - (5 * pw + 4 * gap)) / 2, y0 = this->veld_h_() + 6, ph = STRIP - 10;
-    for (int i = 0; i < 5; i++) {
+    const int pw = 52, gap = 8, x0 = (px.w - (MAX_ST * pw + (MAX_ST - 1) * gap)) / 2, y0 = this->veld_h_() + 6, ph = STRIP - 10;
+    for (int i = 0; i < MAX_ST; i++) {
       bool sel = i + 1 == this->n_st_;
       int x = x0 + i * (pw + gap);
       px.pil(x, y0, pw, ph, ph / 2, k565(sel ? LI : DONKER));
       for (int d = 0; d <= i; d++)
-        px.schijf(x + pw / 2.0f + (d - i / 2.0f) * 9, y0 + ph / 2.0f, 3, k565(sel ? ZW : GRIJS));
+        px.schijf(x + pw / 2.0f + (d - i / 2.0f) * 7.5f, y0 + ph / 2.0f, 3, k565(sel ? ZW : GRIJS));
     }
     // dice: rolling ones on top
     for (int pass = 0; pass < 2; pass++)

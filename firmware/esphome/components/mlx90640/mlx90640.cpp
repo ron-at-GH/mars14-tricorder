@@ -84,7 +84,7 @@ void MLX90640Component::setup() {
 }
 
 void MLX90640Component::loop() {
-  if (this->params_ == nullptr)
+  if (this->params_ == nullptr || (this->pauze_ && this->state_ == State::IDLE))
     return;
   const uint8_t a = this->address_;
   switch (this->state_) {

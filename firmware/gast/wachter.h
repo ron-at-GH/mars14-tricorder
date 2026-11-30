@@ -44,7 +44,7 @@ struct Gebeurtenis {
 
 class Wachter {
  public:
-  Geluid geluid;
+  Geluid &geluid = lcars::geluid();  // shared by all modes; PIEP/SIRENE sound even when the beeps are muted
 
   void koppel(const Ui &u, esphome::time::RealTimeClock *rtc, esphome::vl53l1x::VL53L1XComponent *laser,
               esphome::mlx90640::MLX90640Component *mlx, esphome::light::LightState *licht,
@@ -56,7 +56,6 @@ class Wachter {
     this->licht_ = licht;
     this->sd_ = sd;
     this->geluid.koppel(spk, pa);
-    this->geluid.zet(true);
     this->m_laser_ = nvs_lees("laser", 1);
     this->m_bew_ = nvs_lees("bew", 1) != 0;
     this->m_warmte_ = nvs_lees("warmte", 0) != 0;
@@ -65,6 +64,8 @@ class Wachter {
     this->menu_labels_();
   }
   bool actief() const { return this->toestand_ != UIT; }
+  bool gebruikt_laser() const { return this->toestand_ != UIT && this->m_laser_ > 0; }
+  bool gebruikt_warmte() const { return this->toestand_ != UIT && this->m_warmte_; }
 
   // ---- menu ----
   void wissel_laser() {
@@ -219,7 +220,7 @@ class Wachter {
         if (rest != this->tel_ && rest > 0) {
           this->tel_ = rest;
           if (this->m_geluid_ > 0)
-            this->geluid.speel({{rest <= 3 ? 1320.0f : 880.0f, 50}});
+            this->geluid.speel({{rest <= 3 ? 1320.0f : 880.0f, 50}}, true);
         }
         if (this->t_ >= 10) {
           this->toestand_ = LEREN;
@@ -321,6 +322,8 @@ class Wachter {
   void uitschakelen_() {
     this->toestand_ = UIT;
     this->sirene_ = false;
+    this->zet_licht_(0.75f);
+    this->laatste_helder_ = -1;
     this->geluid.speel({{1568, 60}, {1047, 90}}, true);
     char b[48];
     snprintf(b, sizeof(b), "%d GEBEURTENISSEN, %d DOORGANGEN", this->n_gebeurtenis_, this->doorgangen_);
@@ -330,9 +333,14 @@ class Wachter {
     zet_tekst(this->ui_.m_info, b);
   }
   void licht_stap_(uint32_t nu) {
+    if (this->toestand_ == UIT)
+      return;  // only an armed guard owns the backlight (the mode menus set it otherwise)
     float b = 0.75f;
     if (this->toestand_ == ACTIEF && nu > this->wakker_tot_ && !this->sirene_)
       b = 0.03f;  // armed and nobody looking: nearly dark (saves the battery, does not give itself away)
+    this->zet_licht_(b);
+  }
+  void zet_licht_(float b) {
     if (fabsf(b - this->laatste_helder_) < 0.001f || this->licht_ == nullptr)
       return;
     this->laatste_helder_ = b;
@@ -363,13 +371,13 @@ class Wachter {
     if (s == S_DOORGANG) {
       this->doorgangen_++;
       if (this->m_geluid_ > 0)
-        this->geluid.speel({{1568, 40}});
+        this->geluid.speel({{1568, 40}}, true);
       return;
     }
     this->n_gebeurtenis_++;
     this->wakker_tot_ = esphome::millis() + 30000;
     if (this->m_geluid_ == 1)
-      this->geluid.speel({{1760, 120}, {0, 60}, {1760, 120}, {0, 60}, {1760, 120}});
+      this->geluid.speel({{1760, 120}, {0, 60}, {1760, 120}, {0, 60}, {1760, 120}}, true);
     else if (this->m_geluid_ == 2)
       this->sirene_ = true;
   }

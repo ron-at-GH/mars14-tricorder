@@ -2,9 +2,8 @@
 // M.A.R.S. 14 - GAST 4: LAB (experiments with the senses of M.A.R.S.).
 //   0 DRAAIMETER     gyroscope: turning speed (°/s, RPM), max, number of turns (desk chair, turntable)
 //   1 SLINGER        hang M.A.R.S. on a cord: period T from the gyroscope, g = 4·pi²·L/T² (length adjustable)
-//   2 TOONTREFFER    M.A.R.S. plays a note, you sing it back; 5 rounds, score by how close (cents)
-//   3 KLAPMETER      microphone level, peak hold, clap counter, loudest clap ever
-//   4 WARMTEPORTRET  thermal camera as art: 5 palettes, freeze, save as BMP (/sd/MARS14/KUNSTnnn.BMP)
+//   2 KLAPMETER      microphone level, peak hold, clap counter, loudest clap ever
+//   3 WARMTEPORTRET  thermal camera as art: 5 palettes, freeze, save as BMP (/sd/MARS14/KUNSTnnn.BMP)
 // Settings + records in the own NVS namespace "mars_lab". Helpers: gast.h.
 
 #include "gast.h"
@@ -18,12 +17,11 @@ using namespace lcars;
 inline int nvs_lees(const char *k, int d) { return lcars::nvs_lees("mars_lab", k, d); }
 inline void nvs_schrijf(const char *k, int v) { lcars::nvs_schrijf("mars_lab", k, v); }
 
-enum Proef : uint8_t { DRAAI = 0, SLINGER, TOON, KLAP, PORTRET, N_PROEF };
-inline const char *const NAAM[N_PROEF] = {"DRAAIMETER", "SLINGER", "TOONTREFFER", "KLAPMETER", "WARMTEPORTRET"};
+enum Proef : uint8_t { DRAAI = 0, SLINGER, KLAP, PORTRET, N_PROEF };  // TOONTREFFER moved to the games
+inline const char *const NAAM[N_PROEF] = {"DRAAIMETER", "SLINGER", "KLAPMETER", "WARMTEPORTRET"};
 inline const char *const UITLEG[N_PROEF] = {
     "LEG M.A.R.S. PLAT OP EEN BUREAUSTOEL OF DRAAITAFEL EN DRAAI. NUL = OPNIEUW TELLEN.",
     "HANG M.A.R.S. AAN EEN KOORD EN LAAT HEM RUSTIG SLINGEREN. STEL DE KOORDLENGTE IN (OPHANGPUNT TOT MIDDEN).",
-    "M.A.R.S. SPEELT EEN TOON. ZING OF NEURIE HEM NA (EEN OCTAAF HOGER OF LAGER MAG). 5 RONDES.",
     "KLAP, ROEP OF FLUIT: M.A.R.S. MEET HET GELUID (ONGEKALIBREERD) EN TELT DE KLAPPEN.",
     "RICHT OP IETS WARMS. TIK OP HET BEELD = BEVRIEZEN. BEWAAR = BMP OP DE MICRO-SD."};
 inline const char *const PALET_NAAM[5] = {"IJZER", "REGENBOOG", "LCARS", "NACHTZICHT", "GRIJS"};
@@ -31,13 +29,13 @@ constexpr int SIG = 200;  // samples in the graphs
 
 struct Ui {
   lv_obj_t *doek = nullptr, *titel = nullptr, *hud = nullptr, *k1 = nullptr, *k2 = nullptr, *info = nullptr,
-           *groot = nullptr, *rec_toon = nullptr, *rec_klap = nullptr;
+           *groot = nullptr, *rec_klap = nullptr;
 };
 
 class Lab {
  public:
-  Geluid geluid;
-  Mic mic;
+  Geluid &geluid = lcars::geluid();  // shared by all modes
+  Mic &mic = lcars::mic();
 
   void koppel(const Ui &u, esphome::mlx90640::MLX90640Component *mlx, esphome::mars_sd::MarsSd *sd,
               esphome::speaker::Speaker *spk, esphome::output::BinaryOutput *pa,
@@ -46,22 +44,19 @@ class Lab {
     this->mlx_ = mlx;
     this->sd_ = sd;
     this->geluid.koppel(spk, pa, m);
-    this->geluid.zet(true);
     this->mic.koppel(m);
     this->lengte_cm_ = nvs_lees("lengte", 50);
     this->palet_ = nvs_lees("palet", 0) % 5;
     this->menu_toon();
   }
   int proef() const { return this->proef_; }
+  bool actief() const { return this->actief_; }
 
   void menu_toon() {
     this->actief_ = false;
     this->geluid.mic_modus(false);
     char b[48];
-    int r = nvs_lees("rec_toon", 0);
-    snprintf(b, sizeof(b), r ? "RECORD %d PUNTEN" : "NOG GEEN RECORD", r);
-    zet_tekst(this->ui_.rec_toon, b);
-    r = nvs_lees("rec_klap", 0);
+    int r = nvs_lees("rec_klap", 0);
     snprintf(b, sizeof(b), r ? "RECORD %d DB" : "NOG GEEN RECORD", r);
     zet_tekst(this->ui_.rec_klap, b);
   }
@@ -84,11 +79,6 @@ class Lab {
         this->n_per_ = 0;
         this->t_kruis_ = 0;
         break;
-      case TOON:
-        this->toon_fase_ = 0;
-        this->ronde_ = 0;
-        this->totaal_ = 0;
-        break;
       case KLAP:
         this->piek_ = -90;
         this->klappen_ = 0;
@@ -103,7 +93,6 @@ class Lab {
     switch (this->proef_) {
       case DRAAI: this->draai_nul(); break;
       case SLINGER: this->lengte_(+5); break;
-      case TOON: this->toon_start_(); break;
       case KLAP:
         this->piek_ = -90;
         this->klappen_ = 0;
@@ -119,14 +108,6 @@ class Lab {
   void knop2() {
     switch (this->proef_) {
       case SLINGER: this->lengte_(-5); break;
-      case TOON:
-        if (this->toon_fase_ != 0 && this->toon_fase_ != 1) {
-          this->geluid.mic_modus(false);
-          this->speel_ref_();
-          this->toon_fase_ = 1;
-          this->fase_t_ = 0;
-        }
-        break;
       case PORTRET: this->bewaar_(); break;
       default: break;
     }
@@ -156,7 +137,6 @@ class Lab {
     switch (this->proef_) {
       case DRAAI: this->stap_draai_(dt, ax, ay, az, gx, gy, gz); break;
       case SLINGER: this->stap_slinger_(dt, gx, gy, gz); break;
-      case TOON: this->stap_toon_(dt); break;
       case KLAP: this->stap_klap_(dt); break;
       default: break;
     }
@@ -183,9 +163,6 @@ class Lab {
   // SLINGER
   int lengte_cm_ = 50, n_per_ = 0, as_ = 2;
   float per_[6] = {}, t_kruis_ = 0, s_vorig_ = 0, var_[3] = {0, 0, 0}, ampl_ = 0, s_f_ = 0;
-  // TOONTREFFER
-  int toon_fase_ = 0, ronde_ = 0, totaal_ = 0, n_meet_ = 0, n_raak_ = 0;
-  float ref_hz_ = 220, fase_t_ = 0, cent_ = NAN, hz_ = 0, meet_t_ = 0;
   // KLAPMETER
   float piek_ = -90, niveau_ = -90, vorig_db_ = -90, klap_koel_ = 0;
   int klappen_ = 0;
@@ -209,10 +186,6 @@ class Lab {
       case SLINGER:
         k1 = "L +5 CM";
         k2 = "L -5 CM";
-        break;
-      case TOON:
-        k1 = this->toon_fase_ == 0 ? "START" : "OPNIEUW";
-        k2 = "HERHAAL\nTOON";
         break;
       case KLAP: k1 = "NUL"; break;
       default:
@@ -306,110 +279,6 @@ class Lab {
     komma(b);
     zet_tekst(this->ui_.info, b);
     this->hud_("GYROSCOOP");
-  }
-
-  // ---------------------------------------------------------------- TOONTREFFER
-  static const char *noot_naam_(float hz) {
-    static const char *const N[12] = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
-    int n = (int) lroundf(12 * log2f(hz / 440.0f));
-    return N[((n % 12) + 12) % 12];
-  }
-  void speel_ref_() { this->geluid.speel({{this->ref_hz_, 1100}}); }
-  void toon_start_() {
-    this->ronde_ = 0;
-    this->totaal_ = 0;
-    this->volgende_ronde_();
-  }
-  void volgende_ronde_() {
-    static const float NOTEN[] = {196.0f, 220.0f, 246.9f, 261.6f, 293.7f, 329.6f, 349.2f, 392.0f};
-    this->ref_hz_ = NOTEN[rnd_int(8)];
-    this->ronde_++;
-    this->geluid.mic_modus(false);
-    this->speel_ref_();
-    this->toon_fase_ = 1;
-    this->fase_t_ = 0;
-    this->n_meet_ = this->n_raak_ = 0;
-    this->cent_ = NAN;
-  }
-  void stap_toon_(float dt) {
-    this->fase_t_ += dt;
-    char b[96];
-    switch (this->toon_fase_) {
-      case 0:
-        zet_tekst(this->ui_.groot, "TIK START");
-        this->hud_("");
-        return;
-      case 1:  // reference note sounds
-        snprintf(b, sizeof(b), "LUISTER: %s", noot_naam_(this->ref_hz_));
-        zet_tekst(this->ui_.groot, b);
-        if (this->fase_t_ > 1.3f) {
-          this->geluid.mic_modus(true);
-          this->toon_fase_ = 2;
-          this->fase_t_ = 0;
-          this->meet_t_ = 0;
-        }
-        break;
-      case 2:  // sing
-        snprintf(b, sizeof(b), "ZING: %s", noot_naam_(this->ref_hz_));
-        zet_tekst(this->ui_.groot, b);
-        this->meet_t_ += dt;
-        if (this->fase_t_ > 0.3f && this->meet_t_ >= 0.1f) {
-          this->meet_t_ = 0;
-          float hz = this->mic.toonhoogte();
-          this->hz_ = hz;
-          this->n_meet_++;
-          if (hz > 0) {
-            float c = 1200 * log2f(hz / this->ref_hz_);
-            while (c > 600)
-              c -= 1200;
-            while (c < -600)
-              c += 1200;
-            this->cent_ = c;
-            if (fabsf(c) < 30)
-              this->n_raak_++;
-          } else {
-            this->cent_ = NAN;
-          }
-        }
-        if (this->fase_t_ > 3.3f) {
-          int punten = this->n_meet_ ? (int) (100.0f * this->n_raak_ / this->n_meet_ + 0.5f) : 0;
-          this->totaal_ += punten;
-          this->geluid.mic_modus(false);
-          snprintf(b, sizeof(b), "RONDE %d: %d PUNTEN", this->ronde_, punten);
-          zet_tekst(this->ui_.groot, b);
-          this->toon_fase_ = 3;
-          this->fase_t_ = 0;
-        }
-        break;
-      default:  // result
-        if (this->fase_t_ > 1.6f) {
-          if (this->ronde_ < 5) {
-            this->volgende_ronde_();
-          } else {
-            int r = nvs_lees("rec_toon", 0);
-            bool nieuw = this->totaal_ > r;
-            if (nieuw)
-              nvs_schrijf("rec_toon", this->totaal_);
-            snprintf(b, sizeof(b), "TOTAAL %d VAN 500%s", this->totaal_, nieuw ? " · RECORD!" : "");
-            zet_tekst(this->ui_.groot, b);
-            this->geluid.speel(nieuw ? std::vector<Toon>{{784, 90}, {988, 90}, {1175, 90}, {1568, 220}}
-                                     : std::vector<Toon>{{1047, 80}, {784, 160}});
-            this->toon_fase_ = 0;
-            this->knoppen_();
-            return;
-          }
-        }
-        break;
-    }
-    snprintf(b, sizeof(b), "RONDE %d/5  ·  TOTAAL %d", this->ronde_, this->totaal_);
-    this->hud_(b);
-    if (this->toon_fase_ == 2 && this->hz_ > 0 && !std::isnan(this->cent_))
-      snprintf(b, sizeof(b), "JIJ: %.0f HZ  ·  DOEL %.0f HZ  ·  %+.0f CENT", this->hz_, this->ref_hz_, this->cent_);
-    else if (this->toon_fase_ == 2)
-      snprintf(b, sizeof(b), "IK HOOR NOG GEEN DUIDELIJKE TOON...  (DOEL %.0f HZ)", this->ref_hz_);
-    else
-      snprintf(b, sizeof(b), "%s", UITLEG[TOON]);
-    zet_tekst(this->ui_.info, b);
   }
 
   // ---------------------------------------------------------------- KLAPMETER
@@ -568,24 +437,6 @@ class Lab {
       float a = this->hoek_ * PI_F / 180 + PI_F / 2;
       px.lijn(cx, cy, cx + cosf(a) * (r - 16), cy - sinf(a) * (r - 16), 3, k565(PE));
       px.schijf(cx, cy, 9, k565(BL));
-    }
-    if (this->proef_ == TOON) {
-      // tuner arc -100..+100 cent, green zone ±30
-      float cx = px.w / 2.0f, cy = 190, r = 110;
-      px.boog(cx, cy, r, 14, PI_F * 0.15f, PI_F * 0.85f, k565(DONKER));
-      float z = 30.0f / 100 * PI_F * 0.35f;
-      px.boog(cx, cy, r, 14, PI_F / 2 - z, PI_F / 2 + z, k565(GR));
-      if (this->toon_fase_ == 2 && !std::isnan(this->cent_)) {
-        float c = std::max(-100.0f, std::min(100.0f, this->cent_));
-        float a = PI_F / 2 - c / 100 * PI_F * 0.35f;
-        px.lijn(cx, cy, cx + cosf(a) * (r + 6), cy - sinf(a) * (r + 6), 3, k565(fabsf(c) < 30 ? GR : OR));
-      }
-      px.schijf(cx, cy, 10, k565(LI));
-      // round dots
-      for (int i = 0; i < 5; i++)
-        px.schijf(cx - 60 + i * 30, 207, 6, k565(i < this->ronde_ ? PE : DONKER));
-      lv_obj_invalidate(this->ui_.doek);
-      return;
     }
     // signal graph in the lower part (draai, slinger, klap)
     int y0 = this->proef_ == DRAAI ? 60 : 70, gh = px.h - y0 - 6, x0 = this->proef_ == DRAAI ? 220 : 0;

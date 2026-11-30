@@ -1,26 +1,29 @@
-# M.A.R.S. 14 – gastprogramma's
+# M.A.R.S. 14 – MODI
 
-M.A.R.S. kan een ander programma van de micro-SD starten (gastmodus) en daarna weer terugkomen. Je kiest
-een gast via **HOOFDMENU › GASTEN** of **INSTELLINGEN › GASTEN**. Daar staan gekleurde tegels. Tik een tegel
-aan en dan **START**. Is de gast nog niet in het gastvak, dan schrijft M.A.R.S. hem eerst weg (balk,
-10–20 s). **TERUG NAAR M.A.R.S.** in de gast, uit/aan of een reset brengt je altijd terug.
+M.A.R.S. kan een ander programma van de micro-SD starten (gastmodus) en daarna weer terugkomen. Alle extra's
+zitten samen in **één** programma: **M.A.R.S. MODI** (`MODI.BIN`). Daardoor wissel je direct tussen de vier
+modi, zonder wachttijd. De wekker en de timer van WACHTPOST blijven doorlopen terwijl je speelt.
 
-| Gast | Bestand | Wat |
-|---|---|---|
-| **GAST 1 · SPELLETJESBOX** | `SPEL.BIN` | 9 eigen spellen (zie onder) |
-| **GAST 2 · WACHTPOST** | `WACHT.BIN` | bureau-/nachtkastklok: klok, kubustimer, wekker, weer & lucht |
-| **GAST 3 · WACHTER** | `WACHTER.BIN` | bewaking: laserstraal (alarm of teller), beweging, warmte |
-| **GAST 4 · LAB** | `LAB.BIN` | proefjes: draaimeter, slinger, toontreffer, klapmeter, warmteportret |
-| (test) | `PROGB.BIN` | programma B uit stap 1 |
+- In M.A.R.S.: **HOOFDMENU › MODI** (of INSTELLINGEN › MODI), tegel **M.A.R.S. MODI**, dan **START**. De
+  eerste keer, en na een nieuwe versie, schrijft M.A.R.S. het programma eerst weg (10–20 s).
+- In MODI: de startpagina toont **MODUS 1 SPELLETJESBOX · MODUS 2 WACHTPOST · MODUS 3 WACHTER · MODUS 4 LAB**.
+  Linksboven op elk scherm staat de **MODI**-hoek: tik erop en je bent terug bij de keuze. (Een ingeschakelde
+  WACHTER kun je alleen met de pincode verlaten.)
+- **TERUG NAAR M.A.R.S.** op de MODI-pagina (of in de menu's van de modi). Uit/aan of een reset brengt je
+  ook altijd terug.
+- **GELUID AAN/STIL** geldt voor alle modi. Wekker, timer en de sirene van de WACHTER klinken altijd.
+- De warmtecamera en de laser staan stil zolang de actieve modus ze niet gebruikt. Dat houdt de spellen vlot.
 
-Een eigen programma krijgt een tegel met de bestandsnaam. Wil je een mooie titel, zet dan een `NAAM.TXT`
-naast de `.BIN` (zelfde naam), met regel 1 de titel, regel 2 een korte uitleg en regel 3 een kleur
-(bijvoorbeeld `CC99CC`).
+Een eigen programma krijgt in M.A.R.S. een tegel met de bestandsnaam. Wil je een mooie titel, zet dan een
+`NAAM.TXT` naast de `.BIN`, met regel 1 de titel, regel 2 een korte uitleg en regel 3 een kleur (bijvoorbeeld
+`CC99CC`).
 
-Alle gasten bewaren hun instellingen in een **eigen** NVS-namespace (`mars_spel`, `mars_wacht`,
-`mars_wachter`, `mars_lab`), dus nooit in die van M.A.R.S.
+Instellingen staan per modus in een **eigen** NVS-namespace (`mars_spel`, `mars_wacht`, `mars_wachter`,
+`mars_lab`, gedeeld geluid `mars_modi`), dus nooit in die van M.A.R.S.
 
-## GAST 1 · SPELLETJESBOX
+De losse `SPEL.BIN`, `WACHT.BIN`, `WACHTER.BIN` en `LAB.BIN` (eerste versie, 30-11) zijn niet meer nodig.
+
+## MODUS 1 · SPELLETJESBOX
 
 **Menu 1 · KANTELEN + AANRAKEN** (de houding tijdens 3-2-1 telt als "recht"; de kantelgevoeligheid loopt op
 naarmate je verder komt)
@@ -32,7 +35,7 @@ naarmate je verder komt)
 
 **Menu 2 · SCHUDDEN + ZINTUIGEN** (via MEER SPELLEN)
 
-- **DOBBELBAK**: schud of tik WERP. Er rollen 1–5 stenen (kies het aantal onderaan). Tik een steen aan om
+- **DOBBELBAK**: schud of tik WERP. Er rollen 1–6 stenen (kies het aantal onderaan). Tik een steen aan om
   hem vast te houden. Allemaal gelijk of een straat geeft een fanfare.
 - **ORAKEL**: stel hardop een ja/nee-vraag en schud (of tik VRAAG).
 - **ZWEEFSONDE**: blaas in de microfoon (linksonder) om de sonde in het bewegende lila venster te houden.
@@ -42,10 +45,11 @@ naarmate je verder komt)
   wint. Het record is de snelste reactie in ms.
 - **WARMTEJACHT**: de verstopper richt op iets warms en tikt VASTLEGGEN. De zoeker ziet alleen de meter en
   hoort de piepjes. Het record is de snelste vondst.
+- **TOONTREFFER**: M.A.R.S. speelt een toon en jij zingt hem na (een octaaf hoger of lager mag). Er zijn
+  5 rondes, met punten voor de tijd binnen ±30 cent. De toonherkenning werkt met YIN (sinds 30-11 avond).
+  START begint, HERHAAL laat de toon opnieuw horen.
 
-GELUID AAN/STIL wordt onthouden.
-
-## GAST 2 · WACHTPOST
+## MODUS 2 · WACHTPOST
 
 - **KLOK**: grote LCARS-klok met secondebalk, datum en maanfase. Verder binnen (SHT45, gecorrigeerd),
   CO₂ met kleur (vanaf 1200 ppm elke 30 min een herinnering), luchtdruk + eigen verwachting uit de
@@ -61,7 +65,7 @@ GELUID AAN/STIL wordt onthouden.
 
 De tijd komt uit de RTC, die M.A.R.S. via Home Assistant gelijkzet.
 
-## GAST 3 · WACHTER
+## MODUS 3 · WACHTER
 
 Kies wat bewaakt wordt:
 - **LASERSTRAAL**: UIT / ALARM / TELLER. Leg M.A.R.S. zo neer dat de laser over een doorgang wijst.
@@ -74,37 +78,31 @@ lopen, daarna leert hij 3 s de rustsituatie. Het scherm wordt bijna donker. Elke
 in de lijst (LOGBOEK) en in `/MARS14/WACHTER.CSV`. **ONTGRENDELEN** gaat met de pincode: standaard
 **1414**, te wijzigen via PIN WIJZIGEN.
 
-## GAST 4 · LAB
+## MODUS 4 · LAB
 
 - **DRAAIMETER**: draaisnelheid in °/s en RPM, het maximum en het aantal omwentelingen (bureaustoel,
   draaitafel). NUL = opnieuw.
 - **SLINGER**: hang M.A.R.S. aan een koord en stel de lengte in (ophangpunt tot midden). Je krijgt de
   slingertijd T en g = 4π²·L/T².
-- **TOONTREFFER**: M.A.R.S. speelt een toon en jij zingt hem na (een octaaf hoger of lager mag). Er zijn
-  5 rondes, met punten voor de tijd binnen ±30 cent.
 - **KLAPMETER**: niveau in dB (ongekalibreerd, dezelfde schaal als 4.6), piek, klappenteller en record.
 - **WARMTEPORTRET**: het warmtebeeld in 5 paletten (IJZER, REGENBOOG, LCARS, NACHTZICHT, GRIJS).
   Tik = bevriezen, BEWAAR = `/MARS14/KUNSTnnn.BMP`.
 
 ## Bouwen en op de kaart zetten
 
-In PowerShell, in `firmware\gast` (compileren en uploaden naar 192.168.2.37 in één keer):
+De modi zijn losse bestanden (`spelbox.yaml`/`spel.h`, `wachtpost.yaml`/`wacht.h`, `wachter.yaml`/`wachter.h`,
+`lab.yaml`/`lab.h`). Pas die aan, niet `modi.yaml`. `maak_modi.py` voegt ze samen tot `modi.yaml`, met
+`modi.h` als regelaar (wisselen, helderheid, sensoren pauzeren). In PowerShell, in `firmware\gast`:
 
 ```powershell
-.\bouw.ps1 spelbox.yaml SPEL.BIN
+& "$env:LOCALAPPDATA\esphome-venv\Scripts\python.exe" maak_modi.py
 ```
 
 ```powershell
-.\bouw.ps1 wachtpost.yaml WACHT.BIN
+.\bouw.ps1 modi.yaml MODI.BIN
 ```
 
-```powershell
-.\bouw.ps1 wachter.yaml WACHTER.BIN
-```
-
-```powershell
-.\bouw.ps1 lab.yaml LAB.BIN
-```
+Een losse modus testen kan ook, bijvoorbeeld `.\bouw.ps1 spelbox.yaml SPEL.BIN`.
 
 Gedeelde onderdelen:
 - `basis.yaml`: scherm, touch, IMU met gyroscoop, speaker + microfoon, mars_gast.

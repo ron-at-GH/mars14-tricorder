@@ -55,5 +55,5 @@ niet `firmware.factory.bin` (die wordt geweigerd).
 
 # Stap 2: vier gastprogramma's
 
-Spelletjesbox, wachtpost, wachter en lab: zie **[GASTEN.md](GASTEN.md)** (wat ze doen, bediening, bouwen
-met `bouw.ps1`). In M.A.R.S. staan ze sinds 30-11 als gekleurde tegels onder **HOOFDMENU › GASTEN**.
+Spelletjesbox, wachtpost, wachter en lab: zie **[MODI.md](MODI.md)** (wat ze doen, bediening, bouwen
+met `bouw.ps1`). Sinds 30-11 avond zitten ze samen in één programma MODI.BIN (HOOFDMENU › MODI).
