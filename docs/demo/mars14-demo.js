@@ -83,6 +83,10 @@
       if (w.pr) el.style.paddingRight = w.pr + "px";
       if (w.w) el.style.whiteSpace = "pre-wrap";
       if (w.ta) el.style.textAlign = w.ta.toLowerCase();
+      if (w.lm === "CLIP" || w.lm === "DOT") {   // LVGL long_mode: one line, cut off (DOT: with …)
+        el.style.whiteSpace = "pre"; el.style.overflow = "hidden";
+        if (w.lm === "DOT") el.style.textOverflow = "ellipsis";
+      }
     }
     if (w.t === "bar") {
       el.style.background = w.bg != null ? hex(w.bg) : "rgba(90,90,120,.22)";
@@ -154,6 +158,8 @@
   const H = {};            // "#id" or "pid|button text" -> handler(el, w); return false = no navigation
   const ZIJ = (pid, i, t) => zet(`zl_${pid.slice(2)}_${i}`, t);
   function klik(pid, w, el) {
+    // row 5 of the main menu (the only button there that opens SOFTWARE): start MODI straight away
+    if (pid === "p_hoofd" && w.nav === "p_soft" && /MODI/.test(tekstVan(w))) { startModi(); return; }
     const h = (w.id && H["#" + w.id]) || H[pid + "|" + tekstVan(w)];
     if (h && h(el, w) === false) return;
     if (w.nav) toon(w.nav);
@@ -320,11 +326,17 @@
     p_rc: () => rcMeld("KLAAR"),
     p_laser: laZij,
     p_wifi: () => {
-      zet("wf_nu", "VERBONDEN MET THUIS-WIFI · -64 DBM");
-      const n = [["THUIS-WIFI", "-64 · SLOT"], ["THUIS-WIFI-GAST", "-70 · SLOT"], ["BUREN-5G", "-79 · SLOT"],
-                 ["GRATIS-WIFI", "-83 · OPEN"], ["PRINTER-DIRECT", "-85 · SLOT"], ["MOBIELE HOTSPOT", "-88 · OPEN"]];
-      n.forEach(([a, b], i) => { zet("wf_n" + i, a); zet("wf_r" + i, b); });
-      zet("wf_st", "TIK OP EEN OPEN NETWERK OM TE VERBINDEN");
+      zet("wf_nu", "THUIS: THUIS-WIFI · -64 DBM");
+      // two known networks (home + the phone hotspot), the rest open or locked
+      const n = [["THUIS-WIFI", "-64 DBM · VERBONDEN"], ["HOTSPOT TELEFOON", "-71 DBM · BEKEND"], ["BUREN-5G", "-79 DBM · SLOT"],
+                 ["GRATIS-WIFI", "-83 DBM · OPEN"], ["PRINTER-DIRECT", "-85 DBM · SLOT"], ["BUURMAN", "-88 DBM · SLOT"]];
+      n.forEach(([a, b], i) => {
+        zet("wf_n" + i, a); zet("wf_r" + i, b); toonEl("wf_k" + i, true);
+        // text colours as on the device: connected green, known or open blue, locked grey
+        const kl = /VERBONDEN/.test(b) ? K.GR : /BEKEND|OPEN/.test(b) ? K.BL : K.GRIJS;
+        kleur("wf_n" + i, kl); kleur("wf_r" + i, kl);
+      });
+      zet("wf_st", "TIK EEN BEKEND NETWERK OM OVER TE SCHAKELEN, OF EEN OPEN NETWERK");
     },
     p_reg: () => {
       zet("lb_duur", "1 U"); zet("lb_int", "10 S"); zet("lb_met", "360"); zet("lb_sd", "29,8 GB VRIJ");
@@ -333,7 +345,130 @@
     p_toon: () => { TOON.f.forEach((d, i) => zet("to_d" + i, String(d))); zet("to_noot", "A4"); zet("to_cent", "+0 CENT"); },
     p_stream: () => zet("sr_status", zender < 0 ? "KIES EEN ZENDER" : "SPEELT: " + (ID["sr_n" + zender]?.textContent || "")),
     p_dev: () => zet("dev_naam", "IN ONTWIKKELING"),
+    p_soft: () => softToon(),
   };
+
+  // ------------------------------------------------------------------ SOFTWARE (guest mode) and MODI
+  // On the device row 5 and the SOFTWARE tiles write MODI.BIN from the micro-SD into the other flash slot and restart
+  // into it (components/mars_gast). The demo shows the same progress, then the MODI start page, built like
+  // firmware/gast/maak_modi.py, and per mode an overview page (the games themselves are not in the demo).
+  const APPS = [{ titel: "MODI", uitleg: "SPELLEN · WACHTPOST · WACHTER · LAB", kleur: K.PE, klaar: false }];
+  let gastBezig = false;
+  function softToon(melding) {
+    for (let i = 0; i < 6; i++) {
+      const a = APPS[i];
+      toonEl("so_k" + i, !!a);
+      if (!a) continue;
+      ID["so_k" + i].style.background = a.kleur;
+      ID["so_k" + i].style.border = i === 0 ? "3px solid #ffffff" : "0";
+      zet("so_n" + i, a.titel); zet("so_r" + i, a.klaar ? "KLAAR" : ""); zet("so_u" + i, a.uitleg);
+    }
+    zet("so_st", melding ?? (APPS[0].klaar ? "MODI STAAT AL IN HET GASTVAK: START IS DIRECT"
+                                            : "MODI WORDT EERST GESCHREVEN (CA. 15 S), DAN START"));
+  }
+  function startModi() {
+    if (gastBezig) return;
+    toon("p_soft");
+    gastBezig = true;
+    const a = APPS[0], duur = a.klaar ? 0 : 3500, t0 = Date.now();
+    toonEl("so_bar", true);
+    const stap = () => {
+      const f = duur ? Math.min(1, (Date.now() - t0) / duur) : 1;
+      bar("so_bar", f * 100);
+      softToon(f < 1 ? `SCHRIJVEN NAAR APP1 ... NIET UITZETTEN ${Math.round(f * 100)} %` : "HERSTARTEN IN MODI ...");
+      if (f < 1) { setTimeout(stap, 80); return; }
+      a.klaar = true;
+      setTimeout(() => { gastBezig = false; toonEl("so_bar", false); toon("p_modi"); }, 800);
+    };
+    stap();
+  }
+  for (let i = 0; i < 6; i++) H["#so_k" + i] = () => { if (APPS[i]) startModi(); return false; };
+  for (let i = 0; i < 6; i++) H["#wf_k" + i] = () => {
+    const r = ID["wf_r" + i]?.textContent || "", nm = ID["wf_n" + i]?.textContent || "";
+    zet("wf_st", /BEKEND/.test(r) ? `VERBINDEN MET ${nm} ... (IN DE DEMO NIET ECHT)` : /OPEN/.test(r)
+      ? `VERBINDEN MET OPEN NETWERK ${nm} ... (IN DE DEMO NIET ECHT)` : /VERBONDEN/.test(r) ? "HIER ZIT M.A.R.S. NU OP"
+      : "BEVEILIGD: KIES HET VIA HET HOTSPOT MARS14-INSTELLEN");
+    return false;
+  };
+  H["p_soft|VER- NIEUWEN"] = () => softToon(`${APPS.length} PROGRAMMA IN /APPS OP DE MICRO-SD`);
+
+  // MODI pages: same LCARS frame as maak_modi.py (elbow, side column, top bar)
+  const ZW = 0x000000;
+  const lbl = (tx, x, y, f, c, extra = {}) => ({ t: "label", tx, x, y, f, c, ...extra });
+  const blok = (x, y, w, h, bg, r = 0) => ({ t: "obj", x, y, w, h, bg, r });
+  const modiKader = (balk, titel, onder) => [
+    blok(0, 0, 74, 58, 0xFF9900, 30), blok(0, 29, 74, 29, 0xFF9900), blok(40, 0, 34, 58, 0xFF9900),
+    blok(74, 0, 24, 34, 0xFF9900), blok(74, 14, 48, 44, ZW, 18), blok(98, 0, 382, 14, balk),
+    lbl(titel, -4, 9, "f44", 0xFF9900, { al: "TOP_RIGHT" }), lbl(onder, 128, 38, "f15", balk)];
+  const MODI = [
+    ["SPEL", "SPELLETJESBOX", ["10 SPELLEN: KANTELEN,", "SCHUDDEN, BLAZEN, ZINGEN"], 0xCC99CC,
+     "Tien spellen met de bewegingssensor, het touchscreen, de microfoon en de warmtecamera. Menu 1: kantelen + " +
+     "aanraken, menu 2 (MEER SPELLEN): schudden + zintuigen. Records blijven bewaard.",
+     [["SONDE", "ROL NAAR DE MEETPUNTEN"], ["STROOMKANAAL", "BLIJF IN HET KANAAL"], ["REACTORBALANS", "NAALD IN HET GROEN"],
+      ["SIGNAALJACHT", "TIK DE SIGNALEN WEG"], ["DOBBELBAK", "SCHUD: 1–6 STENEN"], ["ORAKEL", "JA/NEE-VRAAG, SCHUD"],
+      ["ZWEEFSONDE", "BLAAS IN DE MICROFOON"], ["DUEL", "TWEE SPELERS, SNELSTE TIK"],
+      ["WARMTEJACHT", "ZOEK IETS WARMS"], ["TOONTREFFER", "ZING DE TOON NA"]]],
+    ["WACHT", "WACHTPOST", ["KLOK · WEKKER", "KUBUSTIMER · WEER"], 0xFFCC66,
+     "Nachtkastje en bureauklok: grote LCARS-klok met binnenklimaat en weerverwachting uit de luchtdruk, een timer " +
+     "die je instelt door M.A.R.S. op een zijkant te leggen, een wekker en grafieken van luchtdruk en CO₂.",
+     [["KLOK", "DATUM · MAANFASE · CO₂ · ZON OP/ONDER"], ["KUBUSTIMER", "ZIJKANT OMLAAG = 5 / 10 / 25 MIN"],
+      ["WEKKER", "ELKE DAG OF MA–VR · SCHUD = SLUIMER"], ["WEER", "LUCHTDRUK + CO₂ · 6 / 12 / 24 U"],
+      ["NACHTSTAND", "23–7 U GEDIMD ROOD"], ["UURSLAG", "AAN / UIT"]]],
+    ["WACHTER", "WACHTER", ["LASERSTRAAL · BEWEGING", "WARMTE · LOGBOEK"], 0xCC6666,
+     "Bewaker voor een deur, tas of kamer: laserstraal over een doorgang (alarm of teller), beweging van M.A.R.S. " +
+     "zelf of een warm lichaam voor de warmtecamera. Elke gebeurtenis komt met tijd in het logboek en op de kaart.",
+     [["LASERSTRAAL", "ALARM OF PASSANTENTELLER"], ["BEWEGING", "IEMAND VERPLAATST M.A.R.S."],
+      ["WARMTE", "WARM LICHAAM IN BEELD"], ["GELUID", "STIL / PIEP / SIRENE"], ["LOGBOEK", "LIJST + WACHTER.CSV"],
+      ["PINCODE", "ONTGRENDELEN · PIN WIJZIGEN"]]],
+    ["LAB", "LAB", ["DRAAIMETER · SLINGER", "KLAPMETER · KUNST"], 0x66CC66,
+     "Proefjes met de sensoren: draaisnelheid, de slinger van Huygens (g uit de slingertijd), een klapmeter en het " +
+     "warmtebeeld als kunstwerk in vijf paletten.",
+     [["DRAAIMETER", "°/S · RPM · OMWENTELINGEN"], ["SLINGER", "SLINGERTIJD T EN g"], ["KLAPMETER", "DB · PIEK · KLAPPEN"],
+      ["WARMTEPORTRET", "5 PALETTEN · BEWAAR ALS BMP"]]],
+  ];
+  function nieuwePagina(p) {
+    const el = document.createElement("div");
+    el.className = "pagina"; el.id = "pg_" + p.id;
+    scherm.appendChild(el);
+    PAG[p.id] = { el, p };
+    p.w.forEach((w) => maak(w, el, p.id));
+    const o = document.createElement("option"); o.value = p.id; o.textContent = p.titel; sel.appendChild(o);
+  }
+  const modiW = [...modiKader(0xCC99CC, "MODI", "KIES EEN MODUS"),
+    { t: "button", x: 0, y: 62, w: 74, h: 90, bg: 0xCC99CC, pb: 0xFFFFFF,
+      k: [lbl("GELUID\nAAN", -6, -4, "f15", ZW, { id: "md_geluid_t", ta: "RIGHT", al: "BOTTOM_RIGHT" })] },
+    blok(0, 156, 74, 80, 0x9999FF), blok(0, 240, 74, 80, 0xFF9900)];
+  MODI.forEach(([code, titel, uitleg, kl], i) => {
+    modiW.push({ t: "button", id: "md_k" + i, x: 86 + (i % 2) * 200, y: 66 + Math.floor(i / 2) * 94, w: 190, h: 86, r: 22,
+                 bg: kl, pb: 0xFFFFFF, nav: "p_modus_" + code.toLowerCase(),
+                 k: [lbl(titel, 16, 6, "f24", ZW), lbl(uitleg[0], 16, -24, "f15", ZW, { al: "BOTTOM_LEFT", w: 166, lm: "CLIP" }),
+                     lbl(uitleg[1], 16, -6, "f15", ZW, { al: "BOTTOM_LEFT", w: 166, lm: "CLIP" })] });
+  });
+  modiW.push({ t: "button", id: "md_terug", x: 86, y: 256, w: 390, h: 44, r: 22, bg: 0xCC6666, pb: 0xFFFFFF, nav: "p_hoofd",
+               k: [lbl("TERUG NAAR M.A.R.S. 14", 0, 0, "f24", ZW, { al: "CENTER" })] });
+  nieuwePagina({ id: "p_modi", titel: "MODI", status: "DEMO", w: modiW,
+                 uitleg: "MODI is een apart programma (MODI.BIN) op de micro-SD: M.A.R.S. schrijft het in het tweede " +
+                         "programmavak van het flashgeheugen en herstart erin. De vier modi wissel je hier direct. TERUG " +
+                         "NAAR M.A.R.S. 14 (of uit- en aanzetten) brengt je terug, met alle instellingen. In de demo zie " +
+                         "je per modus een overzicht; de spellen zelf draaien alleen op M.A.R.S." });
+  let modiGeluid = true;
+  H["#md_geluid_t"] = null;
+  H["p_modi|GELUID AAN"] = H["p_modi|GELUID STIL"] = () => { modiGeluid = !modiGeluid; zet("md_geluid_t", modiGeluid ? "GELUID\nAAN" : "GELUID\nSTIL"); };
+  MODI.forEach(([code, titel, , kl, uitleg, items]) => {
+    const w = [...modiKader(kl, titel, "MODUS " + (MODI.findIndex((m) => m[0] === code) + 1)),
+      { t: "button", x: 0, y: 0, w: 122, h: 58, bo: "TRANSP", nav: "p_modi" },   // the MODI corner: back to the choice
+      blok(0, 62, 74, 90, kl), blok(0, 156, 74, 80, 0x9999FF), blok(0, 240, 74, 80, 0xFF9900)];
+    const rijen = Math.ceil(items.length / 2), rh = Math.min(44, Math.floor(186 / rijen));
+    items.forEach(([naam, wat], i) => {
+      w.push({ t: "obj", x: 86 + (i % 2) * 200, y: 62 + Math.floor(i / 2) * rh, w: 190, h: rh - 4, r: 12, bg: kl,
+               k: [lbl(naam, 10, rh < 40 ? 0 : 2, rh < 40 ? "f15" : "f18", ZW),
+                   lbl(wat, 10, rh < 40 ? -1 : -3, "f12", ZW, { al: "BOTTOM_LEFT", w: 174, lm: "DOT" })] });
+    });
+    w.push({ t: "button", x: 86, y: 256, w: 390, h: 44, r: 22, bg: 0xCC6666, pb: 0xFFFFFF, nav: "p_modi",
+             k: [lbl("TERUG", 0, 0, "f24", ZW, { al: "CENTER" })] });
+    w.push(lbl("IN DE DEMO EEN OVERZICHT · SPEELBAAR OP M.A.R.S. 14", 90, 303, "f12", 0xFF9900));
+    nieuwePagina({ id: "p_modus_" + code.toLowerCase(), titel: "MODI · " + titel, status: "DEMO", uitleg, w });
+  });
 
   // ------------------------------------------------------------------ canvas helpers
   function doek(id) {
@@ -966,7 +1101,8 @@
     if (nu - laatsteKlok > 1000 || geforceerd) {
       laatsteKlok = nu;
       const d = new Date(), t = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-      klokIds.forEach((k) => zet(k, `${t} · WIFI -64${S.ha ? " · HA" : ""}`));
+      // as on the device: the time large in the elbow, Wi-Fi signal and HA small below it
+      klokIds.forEach((k) => { zet(k, t); zet("net_" + k.slice(4), `WIFI -64${S.ha ? " · HA" : ""}`); });
     }
     if (nu - laatsteHist > 200) {
       laatsteHist = nu; S.druk = 1014.2 - (S.hoogte || 0) / 8.3; M = meting();
