@@ -4,7 +4,7 @@
 
 *An LCARS-inspired handheld for Home Assistant: a touchscreen tricorder with a thermal camera, laser rangefinder, climate and light sensors, compass, microphone and speaker.*
 
-🇳🇱 [Nederlandse versie](README.nl.md)
+🇳🇱 [Nederlandse versie](README.nl.md) · 🖖 **[Try the interactive web demo](https://ron-at-gh.github.io/mars14-tricorder/demo/)** – every screen and button, with simulated sensors
 
 ![M.A.R.S. 14 in its carry case](docs/images/foto/koffer.jpg)
 
