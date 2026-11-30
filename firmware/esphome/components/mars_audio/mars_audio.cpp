@@ -312,20 +312,25 @@ void MarsAudio::tone_stop() {
 void MarsAudio::beep(float hz, int ms) {
   if (!this->beep_on_ || this->spk_ == nullptr || this->recording_.load() || this->radio_active()) return;
   if (this->play_state_ != PLAY_IDLE && !this->beep_mode_) return;   // a recording is playing: no clicks over it
+  // A click that is still on its way (speaker starting, lead-in silence, tone) is left alone: restarting it here
+  // used to reset it to the start each time, so fast clicks (the WIFI geiger close to the router, every 150 ms)
+  // never reached their tone and the speaker went silent. Once its tone has sounded, the next click is queued.
+  bool onderweg = this->play_state_ == PLAY_WAIT_MIC ||
+                  (this->play_state_ == PLAY_RUN && this->beep_pos_ < this->beep_pre_ + this->beep_tone_);
+  if (onderweg) return;
   this->beep_hz_ = hz;
   // 60 ms silence first (the NS4150B amplifier and the I2S speaker need a moment; without it a short click is
   // sometimes lost completely), then the tone, then 30 ms silence so finish() never cuts the tail
   this->beep_pre_ = (uint32_t) (this->sample_rate_ * 60 / 1000);
   this->beep_tone_ = (uint32_t) (this->sample_rate_ * ms / 1000);
   uint32_t n = this->beep_pre_ + this->beep_tone_ + (uint32_t) (this->sample_rate_ * 30 / 1000);
-  if (this->play_state_ == PLAY_DRAIN) {   // previous click still finishing: play again right after it
+  if (this->play_state_ != PLAY_IDLE) {   // previous click in its tail or still finishing: play again right after it
     this->beep_total_ = n;
     this->beep_pending_ = true;
     return;
   }
   this->beep_total_ = this->beep_left_ = n;
   this->beep_pos_ = 0;
-  if (this->play_state_ != PLAY_IDLE) return;   // already clicking: simply restarted
   if (this->play_buf_ == nullptr) this->play_buf_ = (uint8_t *) heap_caps_malloc(PLAY_CHUNK, MALLOC_CAP_SPIRAM);
   if (this->play_mono_ == nullptr) this->play_mono_ = (int16_t *) heap_caps_malloc(PLAY_CHUNK / 2, MALLOC_CAP_SPIRAM);
   if (this->play_buf_ == nullptr || this->play_mono_ == nullptr) return;
