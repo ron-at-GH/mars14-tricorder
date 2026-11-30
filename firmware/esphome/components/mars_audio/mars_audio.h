@@ -63,6 +63,7 @@ class MarsAudio : public Component {
   bool rec_start(int slot);
   void rec_stop();
   bool recording() const { return this->recording_.load(); }
+  bool rec_stopping() const { return this->recording_.load() && this->stop_req_.load(); }   // file being closed
   int rec_slot() const { return this->rec_slot_; }
   void files_changed() { this->slot_cache_ok_ = false; }   // a file was deleted from outside (web page)
   float rec_seconds() const;

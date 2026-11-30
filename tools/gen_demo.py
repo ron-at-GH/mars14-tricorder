@@ -748,8 +748,15 @@ REC_N = 32
 w += [knop(X0, 46, 150, 78, 0x3A1010, [blok(14, 0, 30, 30, 0xFF3333, 15, align="LEFT_MID", id="rec_kern"),
                                       label("OPNEMEN", -10, 0, "f24", 0xFFFFFF, "RIGHT_MID", id="rec_tekst")],
            r=14, border_width=3, border_color=hexc(RD), id="rec_knop",
-           actie=[{"lambda": Lambda("auto *a = id(mars);\nif (a->recording()) a->rec_stop();\n"
-                                    "else { a->play_stop(); a->rec_start(id(rec_slot)); }")}]),
+           # on_press (finger down) instead of on_click: reacts at once, also when the finger slides a little.
+           # Taps within 1.2 s of the previous action and taps while the file is being closed (STOPT...) are
+           # ignored, so an extra tap on STOP can no longer start a new recording.
+           on_press=[{"lambda": Lambda("auto *a = id(mars);\nstatic uint32_t laatst = 0;\n"
+                                       "if (millis() - laatst < 1200 || a->rec_stopping()) return;\n"
+                                       "laatst = millis();\n"
+                                       "if (a->recording()) {\n  a->rec_stop();\n"
+                                       "  lv_label_set_text((lv_obj_t *) id(rec_tekst), \"STOPT...\");\n}\n"
+                                       "else { if (id(piep_aan)) a->beep(); a->play_stop(); a->rec_start(id(rec_slot)); }")}]),
       label("00:00", X0 + 160, 46, "f44", OR, id="lb_rec"),
       label("/ 05:00 · M1", X0 + 162, 102, "f12", PE, id="lb_rec2")]
 for i in range(REC_N):    # live level history (scrolls)
@@ -1419,12 +1426,14 @@ snprintf(b, sizeof(b), "%s%02d:00 · M%d%s", rec ? "OPNAME / " : play ? "AFSPELE
 lv_label_set_text(id(lb_rec2), b);
 {
   // record button: red dot + OPNEMEN; while recording a white stop square, STOP, and it blinks
-  bool knip = rec && (millis() / 500) % 2;
+  // while the file is being closed: grey, STOPT..., no blinking (taps are ignored then)
+  bool stopt = rec && a->rec_stopping();
+  bool knip = rec && !stopt && (millis() / 500) % 2;
   lv_obj_t *k = (lv_obj_t *) id(rec_knop), *kern = (lv_obj_t *) id(rec_kern);
   lv_obj_set_style_bg_color(kern, rec ? lv_color_hex(0xFFFFFF) : lv_color_hex(0xFF3333), 0);
   lv_obj_set_style_radius(kern, rec ? 4 : 15, 0);
-  lv_label_set_text((lv_obj_t *) id(rec_tekst), rec ? "STOP" : "OPNEMEN");
-  lv_obj_set_style_bg_color(k, rec ? (knip ? lv_color_hex(0xCC3333) : lv_color_hex(0x801818)) : lv_color_hex(0x3A1010), 0);
+  lv_label_set_text((lv_obj_t *) id(rec_tekst), stopt ? "STOPT..." : rec ? "STOP" : "OPNEMEN");
+  lv_obj_set_style_bg_color(k, stopt ? lv_color_hex(0x333333) : rec ? (knip ? lv_color_hex(0xCC3333) : lv_color_hex(0x801818)) : lv_color_hex(0x3A1010), 0);
   lv_obj_set_style_text_color((lv_obj_t *) id(lb_rec), rec ? lv_color_hex(0xFF5555) : lv_color_hex(0xFF9900), 0);
 }
 lv_label_set_text(lv_obj_get_child(id(rec_play), 0), (rec || play) ? "STOP" : "AFSPELEN");
