@@ -2467,7 +2467,9 @@ config = {
                  "i2s_dout_pin": "GPIO16", "sample_rate": 48000, "bits_per_sample": "16bit", "channel": "stereo",
                  "audio_dac": "codec"}],
     "mars_audio": {"media_player": "radio", "id": "mars", "microphone": "mic", "speaker": "spk",
-                   "pa_pin": {"pca9554": "exio", "number": 7}},   # EXIO7 = PA_CTRL (schematic Rev2.0)
+                   "pa_pin": {"pca9554": "exio", "number": 7},   # EXIO7 = PA_CTRL (schematic Rev2.0)
+                   # Europe/Amsterdam for the C library: date/time in file names and on the card in local time
+                   "timezone": "CET-1CEST,M3.5.0,M10.5.0/3"},
     "pca9554": [{"id": "exio", "address": 0x20, "i2c_id": "i2c_bus"}],
     # clock: the PCF85063 RTC keeps the time without Wi-Fi; Home Assistant sets it (and the RTC) when connected
     "time": [{"platform": "pcf85063", "id": "rtc", "i2c_id": "i2c_bus"},

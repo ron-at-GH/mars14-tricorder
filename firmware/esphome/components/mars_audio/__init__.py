@@ -40,6 +40,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_SD_CLK, default=11): cv.int_range(min=0, max=48),
         cv.Optional(CONF_SD_CMD, default=10): cv.int_range(min=0, max=48),
         cv.Optional(CONF_SD_D0, default=9): cv.int_range(min=0, max=48),
+        # POSIX timezone for the C library (file names + FAT date/time), e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
+        cv.Optional("timezone"): cv.string,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -70,3 +72,5 @@ async def to_code(config):
         pa = await cg.gpio_pin_expression(config[CONF_PA_PIN])
         cg.add(var.set_pa_pin(pa))
     cg.add(var.set_sd_pins(config[CONF_SD_CLK], config[CONF_SD_CMD], config[CONF_SD_D0]))
+    if "timezone" in config:
+        cg.add(var.set_timezone(config["timezone"]))

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cerrno>
 #include <ctime>
+#include <cstdlib>
 #include <sys/stat.h>
 
 #include "driver/sdmmc_host.h"
@@ -56,6 +57,10 @@ static void put_u32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v 
 static void put_u16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 
 void MarsAudio::setup() {
+  if (!this->tz_.empty()) {   // libc local time = Dutch time (file names, FAT date/time on the card)
+    setenv("TZ", this->tz_.c_str(), 1);
+    tzset();
+  }
   for (int i = 0; i < FFT_N; i++) hann[i] = 0.5f - 0.5f * cosf(2.0f * (float) M_PI * i / (FFT_N - 1));
   this->ring_ = (float *) heap_caps_calloc(FFT_N, sizeof(float), MALLOC_CAP_SPIRAM);
 

@@ -37,6 +37,9 @@ class MarsAudio : public Component {
   const std::string &radio_url() const { return this->radio_url_; }
   float volume() const { return this->vol_; }
   void set_sd_pins(int clk, int cmd, int d0) { this->clk_ = clk; this->cmd_ = cmd; this->d0_ = d0; }
+  // POSIX timezone for the C library (ESPHome 2026 keeps its own and leaves libc on UTC): file names and
+  // the FAT date/time on the card then use local time, as a PC expects
+  void set_timezone(const std::string &tz) { this->tz_ = tz; }
 
   void setup() override;
   void loop() override;
@@ -113,6 +116,7 @@ class MarsAudio : public Component {
   static void writer_task_(void *arg);
   std::string slot_path_(int slot) const;
   std::string dir_{"/sd/MARS14"};
+  std::string tz_;
   std::vector<int16_t> mono_;
   int slot_ch_{0};
   float e_left_{0}, e_right_{0};
