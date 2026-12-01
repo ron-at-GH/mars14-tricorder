@@ -1257,7 +1257,8 @@ page("p_dev", w)
 PAGE_IDS = [p["id"] for p in PAGES]
 
 # battery on the main menu: fill 0..32 px, green / orange / red, text with % and USB / LAADT / hours left
-accu_lambda = AXP_C + """lv_obj_t *vul = (lv_obj_t *) id(hm_bat_vul), *t = (lv_obj_t *) id(hm_bat_t);
+accu_lambda = AXP_C + """id(op_usb) = usb;   // for the temperature correction (charging warms the case)
+lv_obj_t *vul = (lv_obj_t *) id(hm_bat_vul), *t = (lv_obj_t *) id(hm_bat_t);
 char b[40];
 uint32_t k;
 if (pct < 0) {
@@ -2629,10 +2630,18 @@ config = {
                 "humidity": {"name": "SCD40 luchtvochtigheid", "id": "scd_rv", "internal": True}},
                {"platform": "sht4x", "id": "sht_comp", "i2c_id": "i2c_bus", "address": 0x44, "update_interval": "2s",
                 # self-heating in the case (screen + ESP): measured 28/29-11 against the room sensors in HA,
-                # +3.0..3.5 °C once warm; grows after switching on (time constant ~10 min)
+                # +3.0..3.5 °C once warm. Checked 01-12 against LUMI + iSense (28-11..01-12): on the battery
+                # +0.2 °C after 1 h, but on USB / charging 0.8..1 °C warmer, and too low in the first minutes
+                # -> warm-up time constant 15 min (was 10) and an extra 0.9 °C on USB that follows the plug in ~5 min
                 "temperature": {"name": "SHT45 temperatuur", "id": "sht_t", "accuracy_decimals": 2,
                                 "filters": [{"lambda": Lambda(
-                                    "return x - 3.3f * (1.0f - expf(-(float) millis() / 600000.0f));")}]},
+                                    "static float usb_w = 0;   // 0..1: how far the extra USB warmth has built up\n"
+                                    "static uint32_t vorig = 0;\n"
+                                    "uint32_t nu = millis();\n"
+                                    "float dt = vorig ? (nu - vorig) / 1000.0f : 0;\n"
+                                    "vorig = nu;\n"
+                                    "usb_w += ((id(op_usb) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 300.0f));\n"
+                                    "return x - 3.3f * (1.0f - expf(-(float) nu / 900000.0f)) - 0.9f * usb_w;")}]},
                 # same water vapour, at the corrected (cooler) air temperature -> higher RH; the dew point stays
                 "humidity": {"name": "SHT45 luchtvochtigheid", "id": "sht_rv", "accuracy_decimals": 1,
                              "filters": [{"lambda": Lambda(
@@ -2680,6 +2689,7 @@ config = {
         {"id": "la_houd", "type": "bool", "initial_value": "false"},
         {"id": "la_modus", "type": "int", "initial_value": "0"},
         {"id": "la_smal", "type": "bool", "initial_value": "false"},
+        {"id": "op_usb", "type": "bool", "initial_value": "false"},   # USB power present (AXP2101, every 5 s)
         {"id": "la_achter", "type": "bool", "initial_value": "false", "restore_value": True},   # 4.3: measure from the back    # 4.3: narrow beam (ROI 4x4)
         {"id": "al_volg", "type": "bool", "initial_value": "false", "restore_value": True},   # 2.6: alarm follows the limit
         {"id": "an_masker", "type": "bool", "initial_value": "false", "restore_value": True},   # 3.3: hearing masks
