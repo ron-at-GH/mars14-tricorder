@@ -1263,6 +1263,21 @@ lv_obj_set_style_bg_color((lv_obj_t *) id(hm_bat_pool), lv_color_hex(k), 0);
 lv_label_set_text(t, b);
 lv_obj_set_style_text_color(t, lv_color_hex(k), 0);
 """
+def _canvas_ids(x):
+    """every canvas id in a widget tree (also inside containers)"""
+    if isinstance(x, dict):
+        uit = [x["canvas"]["id"]] if isinstance(x.get("canvas"), dict) and "id" in x["canvas"] else []
+        return uit + [i for v in x.values() for i in _canvas_ids(v)]
+    if isinstance(x, list):
+        return [i for v in x for i in _canvas_ids(v)]
+    return []
+
+
+# ESPHome allocates the canvas buffers without clearing them: until an instrument has drawn its first frame its
+# page showed random memory ("snow"). Paint every canvas black once at boot.
+CANVAS_LEEG = "".join(f"lv_canvas_fill_bg((lv_obj_t *) id({c}), lv_color_hex(0x000000), LV_OPA_COVER);\n"
+                      for c in dict.fromkeys(_canvas_ids([p["widgets"] for p in PAGES])))
+
 klok_ids = [f"clk_{p['id'][2:]}" for p in PAGES   # only pages built with frame() have a clock (not 4.11 LINIAAL)
             if any(wd.get("label", {}).get("id") == f"clk_{p['id'][2:]}" for wd in p["widgets"])]
 
@@ -2465,6 +2480,7 @@ config = {
                                                        # system clock from the RTC right away (also without Wi-Fi):
                                                        # the clock and the date/time in saved file names
                                                        {"pcf85063.read_time": {"id": "rtc"}},
+                                                       {"lambda": Lambda(CANVAS_LEEG)},   # no "snow" on the canvases
                                                        {"lambda": Lambda("id(mars)->set_volume_level(id(vol_niv));\n"
                                                                       + MT_FONTS)},
                                                        {"script.execute": "par_toon"},
