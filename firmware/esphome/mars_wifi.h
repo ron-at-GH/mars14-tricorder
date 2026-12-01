@@ -163,6 +163,10 @@ inline char *test_txt() {
   static char b[128];
   return b;
 }
+inline char *test_txt2() {  // second line: own address, gateway, DNS server, which interface is the default route
+  static char b[128];
+  return b;
+}
 
 // TCP connect with timeout; 0 = OK, -1 = no answer (timeout), otherwise errno. *ms = time taken.
 inline int tcp_probe(uint32_t ip_be, uint16_t port, int timeout_ms, int *ms) {
@@ -212,12 +216,16 @@ inline void probe_tekst(char *b, size_t n, int err, int ms) {
 
 // After switching networks the default route could stay on a netif that is down (seen 22-11: every connect
 // gave EHOSTUNREACH 118, DNS failed in 0 ms). Make the station netif the default when it is up and not already.
+// Also when ESP-IDF already *thinks* the station is the default but lwIP routes via another interface (e.g. the
+// MARS14-INSTELLEN access point "ap" that came up while home was searched): then DNS to the gateway on the own
+// subnet still works, but everything to the internet goes out the wrong way (seen 01-12 on the phone hotspot).
 // Returns true when something was repaired.
+inline bool lwip_is_sta(const struct netif *n) { return n != nullptr && n->name[0] == 's' && n->name[1] == 't'; }
 inline bool herstel_route() {
   esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
   if (sta == nullptr || !esp_netif_is_netif_up(sta))
     return false;
-  if (esp_netif_get_default_netif() == sta && netif_default != nullptr && netif_is_up(netif_default))
+  if (esp_netif_get_default_netif() == sta && lwip_is_sta(netif_default) && netif_is_up(netif_default))
     return false;
   esp_netif_set_default_netif(sta);
   ESP_LOGW("mars_wifi", "default route repaired: station interface is the default again");
@@ -261,13 +269,31 @@ inline void test_task(void *) {
   char dns[32], c1[24], c2[24];
   if (g == 0 && res != nullptr) {
     qip = ((struct sockaddr_in *) res->ai_addr)->sin_addr.s_addr;
-    snprintf(dns, sizeof(dns), "DNS OK %d MS", tdns);
+    if (tdns <= 2)
+      snprintf(dns, sizeof(dns), "DNS OK (GEHEUGEN)");  // answered from lwIP's cache: says nothing about now
+    else
+      snprintf(dns, sizeof(dns), "DNS OK %d MS", tdns);
   } else {
     snprintf(dns, sizeof(dns), "DNS FOUT %d (%d MS)", g, tdns);
   }
   if (res != nullptr)
     lwip_freeaddrinfo(res);
   int ms = 0;
+  // the gateway (the phone) itself: TCP 53 (its DNS service) - answers or refuses, both prove the way there
+  esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  esp_netif_ip_info_t ii = {};
+  if (sta != nullptr)
+    esp_netif_get_ip_info(sta, &ii);
+  char gw[24];
+  if (ii.gw.addr == 0) {
+    snprintf(gw, sizeof(gw), "GEEN");
+  } else {
+    int e = tcp_probe(ii.gw.addr, 53, 3000, &ms);
+    if (e == 0 || e == ECONNREFUSED)
+      snprintf(gw, sizeof(gw), "OK");
+    else
+      probe_tekst(gw, sizeof(gw), e, ms);
+  }
   probe_tekst(c1, sizeof(c1), tcp_probe(ipaddr_addr("1.1.1.1"), 80, 4000, &ms), ms);
   if (qip != 0)
     probe_tekst(c2, sizeof(c2), tcp_probe(qip, 443, 4000, &ms), ms);
@@ -277,6 +303,9 @@ inline void test_task(void *) {
   const ip_addr_t *d0 = dns_getserver(0);
   char ds[48];
   ipaddr_ntoa_r(d0, ds, sizeof(ds));
+  snprintf(test_txt2(), 128, "IP " IPSTR " · GW " IPSTR " %s · DNS %s · ROUTE %c%c", IP2STR(&ii.ip),
+           IP2STR(&ii.gw), gw, ds, netif_default ? netif_default->name[0] - 32 : '-',
+           netif_default ? netif_default->name[1] - 32 : '-');
   uint8_t *q = (uint8_t *) &qip;
   ESP_LOGI("mars_wifi", "internettest: %s (dns-server %s, qmusic %u.%u.%u.%u)", test_txt(), ds, q[0], q[1], q[2],
            q[3]);
@@ -288,6 +317,7 @@ inline void test_start() {
   if (test_st() == 1)
     return;
   test_st() = 1;
+  test_txt2()[0] = 0;
   if (xTaskCreate(test_task, "mars_net", 6144, nullptr, 5, nullptr) != pdPASS) {
     snprintf(test_txt(), 128, "TEST KON NIET STARTEN (GEHEUGEN)");
     test_st() = 2;
