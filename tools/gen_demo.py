@@ -245,7 +245,6 @@ def terug(naar, kleur=RD):
 
 
 # ================================================================ 0 HOOFDMENU
-ZINTUIGEN_ACTIEF = 14   # all 14 since the SCD40 (24-11-2026)
 SCHERM_AAN = ("auto c = id(backlight).turn_on();\nc.set_brightness(id(helder) / 100.0f);\nc.perform();\n")
 SLAAP = [{"lambda": Lambda("auto c = id(backlight).turn_off();\nc.perform();")},
          {"lvgl.page.show": {"id": "p_slaap", "animation": "NONE"}}]
@@ -264,7 +263,7 @@ START_MODI = [{"lambda": Lambda(GAST_STOP + "id(so_van) = 1;\nid(gast)->start_na
 w = frame("hoofd", "HOOFDMENU", OR, PE,
           [("INSTEL-\nLINGEN", PE, 1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("BEWAKING", RD, 1.1, "p_alarm"),
            ("UIT-\nZETTEN", BL, 1.0, [{"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);")}]),
-           (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 0.65, None)])   # status only: lower, the buttons get the room
+           ("", OR, 0.3, None)])   # plain orange band (the "14/14 ZINTUIGEN" text only made it restless, Ron 01-12)
 # battery symbol + percentage (accu_lambda): outline, pole, fill bar
 w += [blok(X0, 18, 40, 20, ZW, 4, border_width=2, border_color=hexc(PE), id="hm_bat_rand"),
       blok(X0 + 40, 23, 4, 10, PE, 1, id="hm_bat_pool"),
@@ -2934,7 +2933,7 @@ UITLEG = {
                         "de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; "
                         "meten en registreren gaan door; ook 2x snel op de AAN/UIT-knop drukken, 1x drukken = wakker), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
-                        "ingedrukt houden) en het aantal werkende zintuigen."),
+                        "ingedrukt houden)."),
     "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
                        "(onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop "
                        "hij nu zit (THUIS, HOTSPOT TELEFOON of OPEN); in de elleboog staat dan WIFI, TEL of OPEN met het signaal. "
