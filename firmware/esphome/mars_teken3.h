@@ -110,7 +110,8 @@ inline void teken_laser(lv_obj_t *c, LaserStaat &s, int modus, bool houd, const 
     d.rect(2, 26, 24, 32, OR, 6);
     d.cirkel(24, BY, 5, ZW);
     d.cirkel(24, BY, 3, RD);
-    d.rect(0, 172, W, 80, PANEEL, 8);
+    // canvas 392 x 206: side view 0..96, readout 96..160, mode panel 162..206 (PRECIES / BUNDEL are pills below)
+    d.rect(0, 162, W, 44, PANEEL, 8);
     d.end();
     bewaar(c, s.bg);
   }
@@ -146,47 +147,46 @@ inline void teken_laser(lv_obj_t *c, LaserStaat &s, int modus, bool houd, const 
   }
   // big readout
   if (kapot) {
-    d.tekst(0, 104, 240, "GEEN LASER", F44, RD);
+    d.tekst(0, 98, 240, "GEEN LASER", F44, RD);
   } else if (mm > 0) {
     bool gem = s.gem && s.rn >= 3;   // GEMIDDELD: show the average of the last valid measurements
     float toon = gem ? s.gem_mm : mm;
     meter_tekst(b, sizeof(b), toon);
-    d.tekst(0, 100, 200, b, F44, (ok || gem) ? (houd ? PE : gem ? GROEN : BL) : GRIJS, LV_TEXT_ALIGN_RIGHT);
-    d.tekst(204, 124, 30, "M", F24, BL);
+    d.tekst(0, 94, 200, b, F44, (ok || gem) ? (houd ? PE : gem ? GROEN : BL) : GRIJS, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(204, 118, 30, "M", F24, BL);
     if (gem)
       snprintf(b, sizeof(b), "GEMIDDELD %dX · ± %.0f MM", s.rn, s.gem_sd);
     else
       snprintf(b, sizeof(b), "%.0f MM · VANAF %s", mm, achter ? "ACHTER" : "VOOR");
     komma(b);
-    d.tekst(0, 150, 200, b, F15, achter && !gem ? 0xFFCC33 : 0xBBBBCC, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(0, 142, 200, b, F15, achter && !gem ? 0xFFCC33 : 0xBBBBCC, LV_TEXT_ALIGN_RIGHT);
   } else {
-    d.tekst(0, 100, 200, "--", F44, GRIJS, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(0, 94, 200, "--", F44, GRIJS, LV_TEXT_ALIGN_RIGHT);
   }
   // speed + status
   const char *bew = fabsf(s.v) < 0.03f ? "STIL" : s.v < 0 ? "NADERT" : "VERWIJDERT";
   uint32_t kb = fabsf(s.v) < 0.03f ? GROEN : s.v < 0 ? OR : LI;
-  d.tekst(250, 100, 142, bew, F18, kb);
+  d.tekst(250, 96, 142, bew, F18, kb);
   if (fabsf(s.v) >= 0.03f) {
     snprintf(b, sizeof(b), "%.2f M/S", fabsf(s.v));
     komma(b);
-    d.tekst(250, 122, 142, b, F15, kb);
+    d.tekst(250, 116, 142, b, F15, kb);
   }
-  d.tekst(250, 142, 142, houd ? "VASTGEHOUDEN" : status, F12, houd ? PE : ok ? GROEN : OR);
+  d.tekst(250, 133, 142, houd ? "VASTGEHOUDEN" : status, F12, houd ? PE : ok ? GROEN : OR);
   // returned signal and background light (kcps): weak signal or much background = no valid distance
   snprintf(b, sizeof(b), "SIGNAAL %.0f · OMGEVING %.0f", sig, amb);
-  d.tekst(250, 156, 142, b, F12, sig < 400 || amb > 2000 ? OR : GRIJS);
+  d.tekst(250, 146, 142, b, F12, sig < 400 || amb > 2000 ? OR : GRIJS);
   (void) hz;
   (void) precies;
-  // mode panel (y 172..252)
-  const char *namen[4] = {"AFSTAND", "OPPERVLAK", "INHOUD", "PYTHAGORAS"};
-  d.tekst(8, 174, 200, namen[modus], F15, OR);
+  // mode panel (y 162..206); the mode name is on the MODUS side button
   if (modus == 0) {
+    d.tekst(8, 163, 120, "AFSTAND · 10 S", F12, OR);
     if (mn < 1e8f) {
       char a1[16], a2[16];
       meter_tekst(a1, sizeof(a1), mn);
       meter_tekst(a2, sizeof(a2), mx);
       snprintf(b, sizeof(b), "MIN %s · MAX %s M", a1, a2);
-      d.tekst(160, 176, 226, b, F12, LI, LV_TEXT_ALIGN_RIGHT);
+      d.tekst(160, 163, 226, b, F12, LI, LV_TEXT_ALIGN_RIGHT);
     }
     // graph of the last 10 s
     float lo = 1e9f, hi = -1e9f;
@@ -209,7 +209,7 @@ inline void teken_laser(lv_obj_t *c, LaserStaat &s, int modus, bool houd, const 
           continue;
         }
         float x = 8 + i * (W - 16) / (float) (LA_N - 1);
-        float y = 244 - (v - lo) / (hi - lo) * 50;
+        float y = 202 - (v - lo) / (hi - lo) * 24;
         if (px >= 0)
           d.lijn(px, py, x, y, BL, 2);
         px = x;
@@ -228,13 +228,13 @@ inline void teken_laser(lv_obj_t *c, LaserStaat &s, int modus, bool houd, const 
     int x = 8 + i * 84;
     bool klaar = i < n_vak;
     bool volgende = i == n_vak;
-    d.rect(x, 196, 78, 48, klaar ? DONKER : 0x10141C, 8);
+    d.rect(x, 165, 78, 38, klaar ? DONKER : 0x10141C, 8);
     if (volgende)
-      d.rand(x, 196, 78, 48, OR, 2, 8);
-    d.tekst(x, 198, 78, vn[modus][i], F12, volgende ? OR : PE, LV_TEXT_ALIGN_CENTER);
+      d.rand(x, 165, 78, 38, OR, 2, 8);
+    d.tekst(x, 166, 78, vn[modus][i], F12, volgende ? OR : PE, LV_TEXT_ALIGN_CENTER);
     if (klaar) {
       meter_tekst(b, sizeof(b), vak[i]);
-      d.tekst(x, 216, 78, b, F18, WIT, LV_TEXT_ALIGN_CENTER);
+      d.tekst(x, 180, 78, b, F18, WIT, LV_TEXT_ALIGN_CENTER);
     }
   }
   int rx = 8 + nmax * 84;
@@ -248,12 +248,12 @@ inline void teken_laser(lv_obj_t *c, LaserStaat &s, int modus, bool houd, const 
     } else
       snprintf(b, sizeof(b), a > bb ? "H = %.2f M" : "SCHUIN < RECHT?", sqrtf(std::max(0.0f, a * a - bb * bb)));
     komma(b);
-    d.tekst(rx, 200, W - rx - 6, b, F24, GROEN, LV_TEXT_ALIGN_RIGHT);
-    d.tekst(rx, 230, W - rx - 6, "TIK MEET VOOR OPNIEUW", F12, GRIJS, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(rx, 163, W - rx - 6, b, F24, GROEN, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(rx, 191, W - rx - 6, "TIK MEET VOOR OPNIEUW", F12, GRIJS, LV_TEXT_ALIGN_RIGHT);
   } else {
     snprintf(b, sizeof(b), "MIK OP DE %s", vn[modus][n_vak]);
-    d.tekst(rx, 200, W - rx - 6, b, F15, PE, LV_TEXT_ALIGN_RIGHT);
-    d.tekst(rx, 222, W - rx - 6, "EN TIK MEET", F15, OR, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(rx, 166, W - rx - 6, b, F15, PE, LV_TEXT_ALIGN_RIGHT);
+    d.tekst(rx, 184, W - rx - 6, "EN TIK MEET", F15, OR, LV_TEXT_ALIGN_RIGHT);
   }
   d.end();
   lv_obj_invalidate(c);

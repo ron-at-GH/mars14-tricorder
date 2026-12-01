@@ -87,7 +87,7 @@ Software (gastmodus; via INSTELLINGEN > SOFTWARE): start een ander programma van
 
 Bewaking (zijknop BEWAKING in het hoofdmenu; die toont ook UIT, AAN of ALARM): kies met SENSOR een grootheid (temperatuur, vocht, dauwpunt, CO2, luchtdruk, afstand, warmtebeeld, geluid, beweging of licht), zet met − / + de grens en met RICHTING of het alarm BOVEN of ONDER die grens afgaat. WAPENEN zet de bewaking aan; ze werkt op elk scherm, ook als het scherm slaapt. Bij alarm springt M.A.R.S. naar dit scherm, knippert het rood en klinkt een sirene (TOON) en / of knippert het witte LEDje van de lichtsensor (LICHT); NAAR HA stuurt het event esphome.mars14_alarm naar Home Assistant (bijv. voor een Signal-melding). STOP ALARM zet hem stil; pas als de waarde weer veilig is, kan hij opnieuw afgaan. TEST 3 S laat toon en licht 3 seconden horen en zien. VAST / VOLGT: bij VAST blijft het alarm tot je STOP tikt, bij VOLGT loopt het alleen zolang de waarde over de grens is.
 
-- Knoppen: WAPENEN, SENSOR, TOON, LICHT, NAAR HA, −, +, BOVEN, VAST, TEST
+- Knoppen: WAPENEN, SENSOR, TEST3 S, TOON, LICHT, NAAR HA, −, +, BOVEN, VAST
 
 ### 1 · HUISSYSTEMEN  • echt
 
@@ -205,7 +205,7 @@ Hoekmeter (gradenboog) met de bewegingssensor. Plat neergelegd: de helling in de
 
 Laserafstandmeter (VL53L1X, tot ±4 m). Bovenaan een zijaanzicht op schaal: M.A.R.S., de pulserende laserstraal, de meetkegel (27°) en het doel met de grootte van de meetvlek. Groot de afstand in m, mm en cm, rechts of het doel NADERT, VERWIJDERT of STIL staat (m/s) en of de meting geldig is. MODUS wisselt: AFSTAND (grafiek van 10 s, MIN/MAX; MEET zet vast), OPPERVLAK (lengte × breedte = m²), INHOUD (× hoogte = m³ of liter) en PYTHAGORAS (schuin naar een punt en recht vooruit = de hoogte ertussen). MEET legt de volgende maat vast, WIS begint opnieuw, PRECIES wisselt SNEL (50 ms) → PRECIES (200 ms: rustiger en verder) → GEMIDDELD (gemiddelde van de laatste 25 geldige metingen, met de spreiding; MEET legt dan het gemiddelde vast). BUNDEL wisselt BREED (27°) en SMAL (± 15°, accepteert ook een zwakker signaal): smal mikt preciezer en heeft minder last van lampen en randen. Tik op het zijaanzicht (pil VANAF) om het nulpunt te kiezen: VOOR = de voorkant met het lasergat (geijkt op 0,5 en 1 m), ACHTER = de achterkant van M.A.R.S. (+ 148 mm), om tegen een muur te zetten en een binnenmaat te meten; het streepje en de pil in het zijaanzicht tonen het nulpunt: rood = VOOR, geel = ACHTER (bewaard). Rechts staan SIGNAAL en OMGEVING (licht): een zwak signaal of veel omgevingslicht geeft geen geldige meting.
 
-- Knoppen: MODUS, MEET, WIS, PRECIES, BUNDEL
+- Knoppen: MODUS, MEET, WIS, SNEL, BUNDEL BREED
 
 ### 4.4 · WARMTEBEELD  • echt
 
@@ -265,7 +265,7 @@ Kompas (QMC5883P): draaiende kompasroos met graden (cijfers ×10), N O Z W en tu
 
 Licht en spectrum van de AS7341: het spectrum als regenboogcurve van 400 tot 700 nm door de 8 kleurkanalen, met de piekkleur; rechts apart het nabij-infrarood (NIR). Bovenaan ≈ LUX, ≈ KELVIN (kleurtemperatuur) en een rondje in de kleur van het licht; onderaan de kelvinschaal van warm naar koel met een pijltje, en licht-%, IR-% en flikker. LED zet het witte lampje aan (kleur van voorwerpen), FLIKKER meet 100 / 120 Hz, IJK − / IJK + stellen de luxfactor bij (bewaard).
 
-- Knoppen: LEDUIT, FLIK-KER, IJK−, IJK+
+- Knoppen: LEDUIT, FLIK-KER, LUX IJK −, LUX IJK +
 
 ### 4.14 · CO2-METER  • echt
 

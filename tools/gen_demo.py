@@ -161,6 +161,9 @@ def pil(x, y, w, h, kleur, tekst, naar=None, font="f15", tkleur=ZW, actie=None, 
 
 
 # ---------------------------------------------------------------- LCARS frame
+ZIJ_MIN_H = 50   # px: smallest side button that still works well with a fingertip (~8 mm on this 3.5" screen)
+
+
 def frame(pid, titel, kleur, kleur2, zij):
     """Elbow top-left, header bars, title with clock, and a side column.
     zij = list of (text, colour, weight, target page or None)."""
@@ -178,6 +181,8 @@ def frame(pid, titel, kleur, kleur2, zij):
     w.append(label("DEMO", 2, 36, "f12", ZW, width=68, text_align="RIGHT", long_mode="CLIP", id=f"net_{pid}"))
     # side column
     top, bodem, gap = 62, 318, 4
+    # an empty filler block (no text, no action) only needs to be a thin coloured band: the buttons get the room
+    zij = [(t, k, min(g, 0.3) if not t and not d else g, d) for t, k, g, d in zij]
     totaal = sum(z[2] for z in zij)
     beschikbaar = bodem - top - gap * (len(zij) - 1)
     y = top
@@ -189,6 +194,9 @@ def frame(pid, titel, kleur, kleur2, zij):
         # every other side label gets a generic id zl_<page>_<index> (status labels are filled by the lambdas)
         extra_id = next(({"id": v} for k2, v in zij_ids.items() if tekst.startswith(k2)), {"id": f"zl_{pid}_{i}"})
         kind = [label(tekst, -4, -2, "f12", ZW, "BOTTOM_RIGHT", text_align="RIGHT", **extra_id)] if tekst else []
+        if doel and h < ZIJ_MIN_H:          # a finger needs ~9 mm: warn when a side button gets too small
+            print(f"LET OP: zijknop {tekst.replace(chr(10), ' ')!r} op {pid} is {h} px hoog (min. {ZIJ_MIN_H}); "
+                  f"maximaal 4 zijknoppen, zet de rest als pillen op het scherm")
         if isinstance(doel, list):          # a list of actions instead of a fixed page
             w.append(knop(0, y, 74, h, k, kind, actie=doel))
         elif doel:
@@ -254,9 +262,9 @@ GAST_STOP = ("auto *a = id(mars);                    // close files and stop sou
 START_MODI = [{"lambda": Lambda(GAST_STOP + "id(so_van) = 1;\nid(gast)->start_naam(\"MODI.BIN\");")},
               {"lvgl.page.show": {"id": "p_soft", "animation": "NONE"}}]   # shows the progress while writing
 w = frame("hoofd", "HOOFDMENU", OR, PE,
-          [("INSTEL-\nLINGEN", PE, 1.1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("BEWAKING", RD, 1.2, "p_alarm"),
+          [("INSTEL-\nLINGEN", PE, 1, "p_inst"), ("SLAAP", LI, 1, SLAAP), ("BEWAKING", RD, 1.1, "p_alarm"),
            ("UIT-\nZETTEN", BL, 1.0, [{"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);")}]),
-           (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 1.2, None)])
+           (f"{ZINTUIGEN_ACTIEF}/14\nZINTUIGEN", OR, 0.65, None)])   # status only: lower, the buttons get the room
 # battery symbol + percentage (accu_lambda): outline, pole, fill bar
 w += [blok(X0, 18, 40, 20, ZW, 4, border_width=2, border_color=hexc(PE), id="hm_bat_rand"),
       blok(X0 + 40, 23, 4, 10, PE, 1, id="hm_bat_pool"),
@@ -334,6 +342,7 @@ page("p_inst", w, on_load=[{"lambda": Lambda(INST_TOON)}])
 
 # ---------------------------------------------------------------- WIFI: see networks, join an open one
 WF_N = 6
+WF_UITLEG = "BEKEND = THUIS OF HOTSPOT TELEFOON · OPEN NETWERK: TOT HERSTART · THUIS = HERSTART"
 wf_zoek = [{"lambda": Lambda(
     "lv_label_set_text(id(wf_st), \"ZOEKEN ... (2 S)\");\n"
     "int n = mars_wifi::scan();\n"
@@ -358,7 +367,7 @@ for i in range(WF_N):
                       "else id(wf_melding) = \"BEVEILIGD: GEBRUIK HET HOTSPOT MARS14-INSTELLEN\";\n"
                       "id(wf_melding_t) = millis();")}]))
 w += [label("", X0, 284, "f15", OR, id="wf_st"),
-      label("BEKEND = THUIS OF HOTSPOT TELEFOON · OPEN NETWERK: TOT HERSTART · THUIS = HERSTART", X0, 302, "f12", PE)]
+      label(WF_UITLEG, X0, 302, "f12", PE, id="wf_uitleg")]   # after INTERNET TEST: address, gateway, route
 page("p_wifi", w)
 
 # ---------------------------------------------------------------- SOFTWARE: guest mode (mars_gast component)
@@ -705,22 +714,25 @@ w = frame("alarm", "BEWAKING", RD, OR,
                "else { id(al_aan) = !id(al_aan); id(al_bevestigd) = false; }")}]),
            ("SENSOR", PE, 1, [{"lambda": Lambda(AL_GRENS_C + f"id(al_sensor) = (id(al_sensor) + 1) % {len(AL_STD)};\n"
                                                 "id(al_grens) = GRENS[id(al_sensor)];\nid(al_alarm) = false;")}]),
-           ("TOON", OR, 1, [{"lambda": Lambda("id(al_toon) = !id(al_toon);")}]),
-           ("LICHT", LI, 1, [{"lambda": Lambda("id(al_licht) = !id(al_licht);")}]),
-           ("NAAR HA", BL, 1, [{"lambda": Lambda("id(al_ha) = !id(al_ha);")}]),
+           ("TEST\n3 S", OR, 1, [{"lambda": Lambda("id(al_test_t) = millis();")}]),
            terug("p_hoofd")])
-w += [doek("al_canvas", X0, 42, XW, 196),
-      pil(X0, 244, 56, 46, BL, "−", font="f30", actie=[{"lambda": Lambda(
+# max. 4 side buttons (finger size): how to warn (TOON / LICHT / NAAR HA) is a row of on/off pills under the drawing
+w += [doek("al_canvas", X0, 42, XW, 160),
+      pil(X0, 206, 128, 44, DONKER, "TOON", font="f18", id="al_toon_k",
+          actie=[{"lambda": Lambda("id(al_toon) = !id(al_toon);")}]),
+      pil(X0 + 132, 206, 128, 44, DONKER, "LICHT", font="f18", id="al_licht_k",
+          actie=[{"lambda": Lambda("id(al_licht) = !id(al_licht);")}]),
+      pil(X0 + 264, 206, 128, 44, DONKER, "NAAR HA", font="f18", id="al_ha_k",
+          actie=[{"lambda": Lambda("id(al_ha) = !id(al_ha);")}]),
+      pil(X0, 254, 60, 44, BL, "−", font="f30", actie=[{"lambda": Lambda(
           AL_STAP_C + "id(al_grens) -= STAP[id(al_sensor)];")}]),
-      pil(X0 + 60, 244, 56, 46, BL, "+", font="f30", actie=[{"lambda": Lambda(
+      pil(X0 + 64, 254, 60, 44, BL, "+", font="f30", actie=[{"lambda": Lambda(
           AL_STAP_C + "id(al_grens) += STAP[id(al_sensor)];")}]),
-      pil(X0 + 120, 244, 104, 46, PE, "BOVEN", font="f18", id="al_richting",
+      pil(X0 + 128, 254, 130, 44, PE, "BOVEN", font="f18", id="al_richting",
           actie=[{"lambda": Lambda("id(al_boven) = !id(al_boven);\nid(al_alarm) = false;")}]),
-      pil(X0 + 228, 244, 88, 46, LI, "VAST", font="f18", id="al_gedrag",
+      pil(X0 + 262, 254, 130, 44, LI, "VAST", font="f18", id="al_gedrag",
           actie=[{"lambda": Lambda("id(al_volg) = !id(al_volg);\nid(al_alarm) = false;\nid(al_bevestigd) = false;")}]),
-      pil(X0 + 320, 244, 72, 46, OR, "TEST", font="f18",
-          actie=[{"lambda": Lambda("id(al_test_t) = millis();")}]),
-      label("VAST = ALARM TOT JE STOPT · VOLGT = ALLEEN ZOLANG HIJ OVER DE GRENS IS · TEST = 3 S", X0, 298, "f12", PE)]
+      label("VAST = ALARM TOT JE STOPT · VOLGT = ALLEEN ZOLANG HIJ OVER DE GRENS IS", X0, 302, "f12", PE)]
 page("p_alarm", w)
 
 # ---------------------------------------------------------------- 2.4 GRAFIEK (real history, kept in memory)
@@ -796,8 +808,7 @@ page("p_media", w, on_load=[{"lambda": Lambda(VOL_TOON + SD_TOON)}])
 # ---------------------------------------------------------------- 3.1 RECORDER (tap red dot)
 w = frame("rec", "3.1 · RECORDER", RD, OR,
           [("DUUR", PE, 1, [{"lambda": Lambda("id(rec_max) = id(rec_max) == 1 ? 5 : id(rec_max) == 5 ? 15 : 1;\n" + DUUR_TOON)}]),
-           ("48 KHZ\nMONO", LI, 1, None), ("VOL +", OR, 1, VOL_PLUS), ("VOL −", PE, 1, VOL_MIN),
-           ("", BL, 1, None), terug("p_media")])
+           ("VOL +", OR, 1, VOL_PLUS), ("VOL −", LI, 1, VOL_MIN), terug("p_media")])
 REC_N = 32
 w += [knop(X0, 46, 150, 78, 0x3A1010, [blok(14, 0, 30, 30, 0xFF3333, 15, align="LEFT_MID", id="rec_kern"),
                                       label("OPNEMEN", -10, 0, "f24", 0xFFFFFF, "RIGHT_MID", id="rec_tekst")],
@@ -812,7 +823,8 @@ w += [knop(X0, 46, 150, 78, 0x3A1010, [blok(14, 0, 30, 30, 0xFF3333, 15, align="
                                        "  lv_label_set_text((lv_obj_t *) id(rec_tekst), \"STOPT...\");\n}\n"
                                        "else { if (id(piep_aan)) a->beep(); a->play_stop(); a->rec_start(id(rec_slot)); }")}]),
       label("00:00", X0 + 160, 46, "f44", OR, id="lb_rec"),
-      label("/ 05:00 · M1", X0 + 162, 102, "f12", PE, id="lb_rec2")]
+      label("/ 05:00 · M1", X0 + 162, 102, "f12", PE, id="lb_rec2"),
+      label("48 KHZ · MONO", X0 + 162, 116, "f12", GRIJS)]
 for i in range(REC_N):    # live level history (scrolls)
     w.append({"bar": {"id": f"rw_{i}", "x": X0 + 262 + i * 4, "y": 58, "width": 3, "height": 60,
                       "min_value": 0, "max_value": 100, "value": 0, "bg_opa": "TRANSP", "radius": 0,
@@ -1019,11 +1031,13 @@ flikker_actie = [{"lambda": Lambda(
     "s->write_byte(0x80, 0x01);                               // flicker detection off, power on\n"
     "id(fl_hz) = st == 45 ? 100 : st == 46 ? 120 : st == 44 ? 1 : 0;")}]
 w = frame("licht", "4.13 · LICHT & SPECTRUM", LI, PE,
-          [("LED\nUIT", OR, 1, led_actie), ("FLIK-\nKER", BL, 1, flikker_actie),
-           ("IJK\n−", PE, 1, [{"lambda": Lambda("id(lux_k) *= 0.8f;")}]),
-           ("IJK\n+", LI, 1, [{"lambda": Lambda("id(lux_k) *= 1.25f;")}]), terug("p_meet")])
-w += [doek("sp_canvas", X0, 42, XW, 252),
-      label("AS7341 · 8 KLEURKANALEN + NIR · LUX EN KELVIN ZIJN SCHATTINGEN (IJK − / IJK +)", X0, 298, "f12", PE)]
+          [("LED\nUIT", OR, 1, led_actie), ("FLIK-\nKER", BL, 1, flikker_actie), ("", PE, 0.3, None),
+           terug("p_meet")])
+# max. 4 side buttons: the lux calibration (IJK − / IJK +) is a pair of pills under the drawing
+w += [doek("sp_canvas", X0, 42, XW, 206),
+      pil(X0, 252, 194, 44, PE, "LUX IJK −", font="f18", actie=[{"lambda": Lambda("id(lux_k) *= 0.8f;")}]),
+      pil(X0 + 198, 252, 194, 44, LI, "LUX IJK +", font="f18", actie=[{"lambda": Lambda("id(lux_k) *= 1.25f;")}]),
+      label("AS7341 · 8 KLEURKANALEN + NIR · LUX EN KELVIN ZIJN SCHATTINGEN (IJKEN MET DE PILLEN)", X0, 302, "f12", PE)]
 page("p_licht", w)
 
 # ---------------------------------------------------------------- 4.4 WARMTEBEELD (real MLX90640)
@@ -1077,23 +1091,24 @@ w = frame("laser", "4.3 · LASERAFSTAND", BL, LI,
           [("MODUS", PE, 1, [{"lambda": Lambda("id(la_modus) = (id(la_modus) + 1) % 4;\nid(la_n) = 0;\nid(la_houd) = false;")}]),
            ("MEET", OR, 1.2, la_meet),
            ("WIS", LI, 1, [{"lambda": Lambda("id(la_min) = 1e9f;\nid(la_max) = 0;\nid(la_n) = 0;\nid(la_houd) = false;")}]),
-           ("PRECIES", BL, 1, [{"lambda": Lambda(
-               "// SNEL -> PRECIES -> GEMIDDELD (precise + average of 25) -> SNEL\n"
-               "if (!id(la_precies)) { id(la_precies) = true; mt::LASER.gem = false; }\n"
-               "else if (!mt::LASER.gem) { mt::LASER.gem = true; mt::LASER.rn = 0; mt::LASER.rk = 0; }\n"
-               "else { id(la_precies) = false; mt::LASER.gem = false; }\n"
-               "id(laser)->set_budget_now(id(la_precies) ? 200 : 50);")}]),
-           ("BUNDEL", PE, 1, [{"lambda": Lambda(
-               "id(la_smal) = !id(la_smal);\nid(laser)->set_roi_now(id(la_smal) ? 8 : 16);")}]),
            terug("p_meet")])
-w += [doek("la_canvas", X0, 42, XW, 252),
+# max. 4 side buttons (finger size): the measuring settings PRECIES and BUNDEL are pills under the drawing
+w += [doek("la_canvas", X0, 42, XW, 206),
+      pil(X0, 252, 194, 44, BL, "SNEL", font="f18", id="la_prec_k", actie=[{"lambda": Lambda(
+          "// SNEL -> PRECIES -> GEMIDDELD (precise + average of 25) -> SNEL\n"
+          "if (!id(la_precies)) { id(la_precies) = true; mt::LASER.gem = false; }\n"
+          "else if (!mt::LASER.gem) { mt::LASER.gem = true; mt::LASER.rn = 0; mt::LASER.rk = 0; }\n"
+          "else { id(la_precies) = false; mt::LASER.gem = false; }\n"
+          "id(laser)->set_budget_now(id(la_precies) ? 200 : 50);")}]),
+      pil(X0 + 198, 252, 194, 44, PE, "BUNDEL BREED", font="f18", id="la_bundel_k", actie=[{"lambda": Lambda(
+          "id(la_smal) = !id(la_smal);\nid(laser)->set_roi_now(id(la_smal) ? 8 : 16);")}]),
       # reference point: tap the side view (pill VANAF VOOR / ACHTER drawn in the canvas) = front (laser hole)
       # or back of M.A.R.S. 14 (measuring from wall to wall)
       knop(X0, 42, XW, 96, ZW, bg_opa="TRANSP", border_width=0, shadow_opa="TRANSP",
            pressed={"bg_opa": "TRANSP"}, actie=[{"lambda": Lambda(
                "id(la_achter) = !id(la_achter);\nid(la_min) = 1e9f;\nid(la_max) = 0;\n"
                "mt::LASER.rn = 0;\nmt::LASER.rk = 0;\nmt::LASER.vorig = NAN;")}]),
-      label("MODUS: AFSTAND · OPPERVLAK · INHOUD · PYTHAGORAS · MEET = VASTLEGGEN · BEREIK ±4 M", X0, 298, "f12", PE)]
+      label("MODUS: AFSTAND · OPPERVLAK · INHOUD · PYTHAGORAS · MEET = VASTLEGGEN · BEREIK ±4 M", X0, 302, "f12", PE)]
 page("p_laser", w)
 
 # ---------------------------------------------------------------- 4.14 CO2-METER (real SCD40)
@@ -1769,8 +1784,9 @@ la_lambda = """auto *l = id(laser);
 static const char *mn[4] = {"MODUS\\nAFSTAND", "MODUS\\nOPPERVLAK", "MODUS\\nINHOUD", "MODUS\\nPYTHAG."};
 lv_label_set_text((lv_obj_t *) id(zl_laser_0), mn[id(la_modus)]);
 lv_label_set_text((lv_obj_t *) id(zl_laser_1), id(la_modus) == 0 ? (id(la_houd) ? "MEET\\n(LOS)" : "MEET\\n(VAST)") : "MEET");
-lv_label_set_text((lv_obj_t *) id(zl_laser_3), mt::LASER.gem ? "GEMID-\\nDELD" : id(la_precies) ? "PRECIES\\n•" : "PRECIES");
-lv_label_set_text((lv_obj_t *) id(zl_laser_4), id(la_smal) ? "BUNDEL\\nSMAL" : "BUNDEL\\nBREED");
+lv_label_set_text(lv_obj_get_child((lv_obj_t *) id(la_prec_k), 0),
+                  mt::LASER.gem ? "GEMIDDELD (25X)" : id(la_precies) ? "PRECIES" : "SNEL");
+lv_label_set_text(lv_obj_get_child((lv_obj_t *) id(la_bundel_k), 0), id(la_smal) ? "BUNDEL SMAL" : "BUNDEL BREED");
 auto &st = mt::LASER;
 bool kapot = l->is_failed();
 if (!kapot && !id(la_houd) && l->ready() && l->count() != id(la_last)) {
@@ -2278,6 +2294,7 @@ if (millis() - id(wf_melding_t) < 8000 && !id(wf_melding).empty()) lv_label_set_
 else if (ts == 1) lv_label_set_text(id(wf_st), "INTERNETTEST ... (MAX 10 S)");
 else if (ts == 2) lv_label_set_text(id(wf_st), mars_wifi::test_txt());
 else lv_label_set_text(id(wf_st), v.empty() ? "TIK ZOEKEN" : "");
+lv_label_set_text(id(wf_uitleg), ts == 2 && mars_wifi::test_txt2()[0] ? mars_wifi::test_txt2() : "{WF_UITLEG}");
 """
 
 # SOFTWARE page: list of programs, selection, progress while writing, status line
@@ -2449,9 +2466,18 @@ static const char *eenh[{len(PARAMS)}] = {{{", ".join(f'"{p_[3]}"' for p_ in PAR
 static const int dec[{len(PARAMS)}] = {{{", ".join(str(p_[4]) for p_ in PARAMS)}}};
 """ + AL_STAP_C + """int i = id(al_sensor);
 lv_label_set_text((lv_obj_t *) id(zl_alarm_0), id(al_alarm) ? "STOP\\nALARM" : id(al_aan) ? "UIT-\\nSCHAKELEN" : "WAPENEN");
-lv_label_set_text((lv_obj_t *) id(zl_alarm_2), id(al_toon) ? "TOON\\n•" : "TOON");
-lv_label_set_text((lv_obj_t *) id(zl_alarm_3), id(al_licht) ? "LICHT\\n•" : "LICHT");
-lv_label_set_text((lv_obj_t *) id(zl_alarm_4), id(al_ha) ? "NAAR HA\\n•" : "NAAR HA");
+// on/off pills: on = in their colour with AAN, off = dark with grey text
+auto schakel = [](lv_obj_t *k, bool aan, uint32_t kleur, const char *naam) {
+  char t[24];
+  snprintf(t, sizeof(t), "%s %s", naam, aan ? "AAN" : "UIT");
+  lv_obj_t *l = lv_obj_get_child(k, 0);
+  lv_label_set_text(l, t);
+  lv_obj_set_style_bg_color(k, lv_color_hex(aan ? kleur : 0x2A2A38), 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(aan ? 0x000000 : 0x8A8AA0), 0);
+};
+schakel((lv_obj_t *) id(al_toon_k), id(al_toon), 0xFF9900, "TOON");
+schakel((lv_obj_t *) id(al_licht_k), id(al_licht), 0xCC99CC, "LICHT");
+schakel((lv_obj_t *) id(al_ha_k), id(al_ha), 0x9999FF, "NAAR HA");
 lv_label_set_text(lv_obj_get_child((lv_obj_t *) id(al_richting), 0), id(al_boven) ? "BOVEN" : "ONDER");
 lv_label_set_text(lv_obj_get_child((lv_obj_t *) id(al_gedrag), 0), id(al_volg) ? "VOLGT" : "VAST");
 static mt::AlarmStaat st;

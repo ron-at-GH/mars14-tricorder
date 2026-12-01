@@ -526,7 +526,8 @@ struct LichtStaat {
 // ch: 8 channels (any scale), nir; lux / cct < 0 = unknown; licht_pct / ir_pct; flikker text
 inline void teken_licht(lv_obj_t *c, LichtStaat &s, const float *ch, float nir, float lux, float cct, bool vol,
                         float licht_pct, float ir_pct, const char *flikker, bool led) {
-  const int W = 392, SX = 12, SW = 324, SY = 46, SH = 140;
+  // canvas 392 x 206 (IJK − / IJK + are pills below): readout 0..44, spectrum 46..146, kelvin scale 166..186
+  const int W = 392, SX = 12, SW = 324, SY = 46, SH = 100;
   static const float NM[8] = {415, 445, 480, 515, 555, 590, 630, 680};
   char b[64];
   auto nm_x = [&](float nm) { return SX + (nm - 400) / 300.0f * SW; };
@@ -545,9 +546,9 @@ inline void teken_licht(lv_obj_t *c, LichtStaat &s, const float *ch, float nir, 
     d.tekst(SX + SW + 10, SY + SH + 2, W - SX - SW - 10, "NIR", F12, GRIJS, LV_TEXT_ALIGN_CENTER);
     // colour temperature scale 2000..8000 K
     for (int x = 0; x < 300; x += 2)
-      d.rect(46 + x, 226, 2, 10, kelvin_rgb(2000 + x * 20));
-    d.tekst(0, 222, 44, "WARM", F12, OR);
-    d.tekst(348, 222, 44, "KOEL", F12, BL, LV_TEXT_ALIGN_RIGHT);
+      d.rect(46 + x, 176, 2, 10, kelvin_rgb(2000 + x * 20));
+    d.tekst(0, 172, 44, "WARM", F12, OR);
+    d.tekst(348, 172, 44, "KOEL", F12, BL, LV_TEXT_ALIGN_RIGHT);
     d.end();
     bewaar(c, s.bg);
   }
@@ -582,10 +583,10 @@ inline void teken_licht(lv_obj_t *c, LichtStaat &s, const float *ch, float nir, 
   // colour temperature marker
   if (cct > 0) {
     float x = 46 + std::max(0.0f, std::min(300.0f, (cct - 2000) / 20));
-    d.drie(x, 224, x - 5, 216, x + 5, 216, WIT);
+    d.drie(x, 174, x - 5, 166, x + 5, 166, WIT);
   }
   snprintf(b, sizeof(b), "LICHT %.0f %% · IR %.0f %% · FLIKKER %s", licht_pct, ir_pct, flikker);
-  d.tekst(0, 238, W, b, F12, PE);
+  d.tekst(0, 190, W, b, F12, PE);
   d.end();
   // rainbow fill under the curve (linear between the channel centres, falling off at the ends)
   Pixels px(c);

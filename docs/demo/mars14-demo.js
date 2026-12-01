@@ -227,8 +227,10 @@
   function laZij() {
     ZIJ("p_laser", 0, "MODUS\n" + ["AFSTAND", "OPPERVLAK", "INHOUD", "PYTHAG."][LA.modus]);
     ZIJ("p_laser", 1, LA.modus === 0 ? (LA.houd ? "MEET\n(LOS)" : "MEET\n(VAST)") : "MEET");
-    ZIJ("p_laser", 3, ["PRECIES", "PRECIES\n•", "GEMID-\nDELD"][LA.precies]);
-    ZIJ("p_laser", 4, LA.smal ? "BUNDEL\nSMAL" : "BUNDEL\nBREED");
+    // PRECIES and BUNDEL are pills under the drawing (max. 4 side buttons)
+    const pl = (id, t) => { const l = ID[id]?.querySelector(".lbl"); if (l) l.textContent = t; };
+    pl("la_prec_k", ["SNEL", "PRECIES", "GEMIDDELD (25X)"][LA.precies]);
+    pl("la_bundel_k", LA.smal ? "BUNDEL SMAL" : "BUNDEL BREED");
   }
   H["#zl_laser_0"] = null;
   const laKnop = (i, f) => { H["p_laser|" + ["MODUS", "MEET", "WIS", "PRECIES", "BUNDEL"][i]] = f; };
@@ -242,7 +244,9 @@
     else if (t.startsWith("BUNDEL")) LA.smal = !LA.smal;
     laZij();
   }
-  laKnop(0, laserKnop); laKnop(1, laserKnop); laKnop(2, laserKnop); laKnop(3, laserKnop); laKnop(4, laserKnop);
+  laKnop(0, laserKnop); laKnop(1, laserKnop); laKnop(2, laserKnop);
+  H["#la_prec_k"] = () => { LA.precies = (LA.precies + 1) % 3; laZij(); return false; };
+  H["#la_bundel_k"] = () => { LA.smal = !LA.smal; laZij(); return false; };
 
   // compass 4.12
   const KO = { doel: -1, kal: 0 };
@@ -260,7 +264,7 @@
   H["p_wb|OMDRAAIEN"] = () => { WB.flip = !WB.flip; };
 
   // watch (BEWAKING)
-  const AL = { aan: false, alarm: false, test: 0, grens: 60 };
+  const AL = { aan: false, alarm: false, test: 0, grens: 60, toon: true, licht: false, ha: true };
   H["p_alarm|WAPENEN"] = H["p_alarm|UIT- SCHAKELEN"] = H["p_alarm|STOP ALARM"] = () => {
     if (AL.alarm) { AL.alarm = false; } else AL.aan = !AL.aan;
     ZIJ("p_alarm", 0, AL.alarm ? "STOP\nALARM" : AL.aan ? "UIT-\nSCHAKELEN" : "WAPENEN");
@@ -286,7 +290,10 @@
   let zender = -1;
   for (let i = 0; i < 6; i++) H["#sr_k" + i] = () => { zender = i; };
   H["#sr_stop"] = () => { zender = -1; };
-  H["p_alarm|TEST"] = () => { AL.alarm = true; setTimeout(() => { AL.alarm = false; ZIJ("p_alarm", 0, AL.aan ? "UIT-\nSCHAKELEN" : "WAPENEN"); }, 3000); };
+  H["#al_toon_k"] = () => { AL.toon = !AL.toon; alPillen(); return false; };
+  H["#al_licht_k"] = () => { AL.licht = !AL.licht; alPillen(); return false; };
+  H["#al_ha_k"] = () => { AL.ha = !AL.ha; alPillen(); return false; };
+  H["p_alarm|TEST 3 S"] = () => { AL.alarm = true; setTimeout(() => { AL.alarm = false; ZIJ("p_alarm", 0, AL.aan ? "UIT-\nSCHAKELEN" : "WAPENEN"); }, 3000); };
   H["p_alarm|−"] = () => { AL.grens = Math.max(30, AL.grens - 1); };
   H["p_alarm|+"] = () => { AL.grens = Math.min(100, AL.grens + 1); };
   // 2.1 parameters: the choice drives 2.5 ACTUEEL and the line on the main menu
@@ -611,7 +618,7 @@
     if (LA.achter) mm += 148;
     if (!LA.houd && nu - laLaatst > 200) { laLaatst = nu; push(hist.afst, mm, 50); LA.mn = Math.min(LA.mn, mm); LA.mx = Math.max(LA.mx, mm); }
     const toonMm = LA.houd ? hist.afst[hist.afst.length - 1] ?? mm : mm;
-    x.clearRect(0, 0, W, 252);
+    x.clearRect(0, 0, W, 206);   // 392 x 206 as on the device: side view, readout 94..160, mode panel 162..206
     rond(x, 0, 0, W, 96, 6, "#0b1a24");
     for (let i = 0; i <= 8; i++) { const px = X0L + i * 500 * PX; x.strokeStyle = i % 2 ? K.GRIJS : K.PE; x.lineWidth = 1;
       x.beginPath(); x.moveTo(px, 84); x.lineTo(px, i % 2 ? 88 : 92); x.stroke();
@@ -629,20 +636,29 @@
     rond(x, LA.achter ? 0 : 25, 22, 3, 40, 1, kref); rond(x, 0, 66, 96, 20, 10, kref);
     tekst(x, LA.achter ? "VANAF ACHTER" : "VANAF VOOR", 48, 69, 12, "#000", "center");
     const gem = LA.precies === 2, v = gem ? hist.afst.slice(-25).reduce((a, b) => a + b, 0) / Math.max(1, hist.afst.slice(-25).length) : toonMm;
-    tekst(x, komma(v / 1000, 3), 200, 100, 44, LA.houd ? K.PE : gem ? K.GR : K.BL, "right");
-    tekst(x, "M", 204, 124, 24, K.BL);
-    tekst(x, gem ? `GEMIDDELD 25X · ± 1 MM` : `${Math.round(v)} MM · VANAF ${LA.achter ? "ACHTER" : "VOOR"}`, 200, 150, 15, LA.achter && !gem ? K.GEEL : "#bbbbcc", "right");
-    tekst(x, "STIL", 250, 100, 18, K.GR);
-    tekst(x, LA.houd ? "VASTGEHOUDEN" : "GELDIGE METING", 250, 142, 12, LA.houd ? K.PE : K.GR);
-    tekst(x, `SIGNAAL ${Math.round(9000 / (M.afst + 0.3))} · OMGEVING ${Math.round(S.lux / 6)}`, 250, 156, 12, K.GRIJS);
-    rond(x, 0, 172, W, 80, 8, K.PANEEL);
-    tekst(x, LA_MODI[LA.modus], 8, 174, 15, K.OR);
+    tekst(x, komma(v / 1000, 3), 200, 94, 44, LA.houd ? K.PE : gem ? K.GR : K.BL, "right");
+    tekst(x, "M", 204, 118, 24, K.BL);
+    tekst(x, gem ? `GEMIDDELD 25X · ± 1 MM` : `${Math.round(v)} MM · VANAF ${LA.achter ? "ACHTER" : "VOOR"}`, 200, 142, 15, LA.achter && !gem ? K.GEEL : "#bbbbcc", "right");
+    tekst(x, "STIL", 250, 96, 18, K.GR);
+    tekst(x, LA.houd ? "VASTGEHOUDEN" : "GELDIGE METING", 250, 133, 12, LA.houd ? K.PE : K.GR);
+    tekst(x, `SIGNAAL ${Math.round(9000 / (M.afst + 0.3))} · OMGEVING ${Math.round(S.lux / 6)}`, 250, 146, 12, K.GRIJS);
+    rond(x, 0, 162, W, 44, 8, K.PANEEL);
     if (LA.modus === 0) {
-      if (isFinite(LA.mn)) tekst(x, `MIN ${komma(LA.mn / 1000, 3)} · MAX ${komma(LA.mx / 1000, 3)} M`, 386, 176, 12, K.LI, "right");
-      lijnGrafiek(x, hist.afst, 8, 196, W - 16, 50, K.BL);
+      tekst(x, "AFSTAND · 10 S", 8, 163, 12, K.OR);
+      if (isFinite(LA.mn)) tekst(x, `MIN ${komma(LA.mn / 1000, 3)} · MAX ${komma(LA.mx / 1000, 3)} M`, 386, 163, 12, K.LI, "right");
+      lijnGrafiek(x, hist.afst, 8, 178, W - 16, 24, K.BL);
     } else {
+      // measurement slots as on the device (78 x 38), the result on the right
       const namen = LA.modus === 3 ? ["SCHUIN", "RECHT"] : ["LENGTE", "BREEDTE", "HOOGTE"].slice(0, LA.modus === 2 ? 3 : 2);
-      namen.forEach((n, i) => tekst(x, `${n}: ${i < LA.n ? komma(M.afst * (1 + i * 0.3), 3) + " M" : "MEET ..."}`, 8, 196 + i * 16, 15, i < LA.n ? K.PE : K.GRIJS));
+      namen.forEach((n, i) => {
+        const sx = 8 + i * 84, klaar = i < LA.n;
+        rond(x, sx, 165, 78, 38, 8, klaar ? "#2a2a38" : "#10141c");
+        if (i === LA.n) { x.strokeStyle = K.OR; x.lineWidth = 2; x.beginPath(); x.roundRect(sx + 1, 166, 76, 36, 8); x.stroke(); }
+        tekst(x, n, sx + 39, 166, 12, i === LA.n ? K.OR : K.PE, "center");
+        if (klaar) tekst(x, komma(M.afst * (1 + i * 0.3), 3), sx + 39, 180, 18, "#ffffff", "center");
+      });
+      if (LA.n >= namen.length) tekst(x, "TIK MEET VOOR OPNIEUW", W - 6, 191, 12, K.GRIJS, "right");
+      else { tekst(x, `MIK OP DE ${namen[LA.n]}`, W - 6, 166, 15, K.PE, "right"); tekst(x, "EN TIK MEET", W - 6, 184, 15, K.OR, "right"); }
     }
   }
 
@@ -684,12 +700,12 @@
   }
   function tekenSpectrum(nu) {
     const x = doek("sp_canvas"); if (!x) return;
-    x.clearRect(0, 0, 392, 252);
+    x.clearRect(0, 0, 392, 206);   // 392 x 206 as on the device (IJK − / IJK + are pills below)
     const lux = M.lux * (LI.led ? 1.6 : 1);
     tekst(x, `≈ ${Math.round(lux)} LUX`, 4, 0, 30, K.OR); tekst(x, `≈ ${S.kelvin} K`, 220, 4, 24, "#ffffff", "center");
     const kl = S.kelvin < 3500 ? "#ffcfa0" : S.kelvin < 5000 ? "#fff0dd" : "#dfe8ff";
     x.fillStyle = kl; x.beginPath(); x.arc(368, 18, 15, 0, 7); x.fill();
-    const X0 = 8, Y0 = 44, B = 330, Hh = 150;
+    const X0 = 8, Y0 = 44, B = 330, Hh = 102;
     rond(x, X0, Y0, B, Hh, 6, "#0f2238"); rond(x, X0 + B + 8, Y0, 44, Hh, 6, "#0f2238");
     let piek = 400, pv = 0;
     const pts = []; for (let nm = 400; nm <= 700; nm += 3) { const v = spectrum(nm) * (lux > 2 ? 1 : 0); pts.push([nm, v]); if (v > pv) { pv = v; piek = nm; } }
@@ -699,13 +715,13 @@
     x.strokeStyle = "#ffffff"; x.lineWidth = 2; x.beginPath();
     pts.forEach(([nm, v], i) => { const px = X0 + (nm - 400) / 300 * B, py = Y0 + Hh - v / max * (Hh - 26); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
     tekst(x, `PIEK ${piek} NM`, X0 + (piek - 400) / 300 * B, Y0 + 4, 12, "#ffffff", "center");
-    const nir = S.kelvin < 4500 ? 0.12 : 0.5; x.fillStyle = "#552233"; x.fillRect(X0 + B + 14, Y0 + Hh - nir * 100, 32, nir * 100);
+    const nir = S.kelvin < 4500 ? 0.12 : 0.5; x.fillStyle = "#552233"; x.fillRect(X0 + B + 14, Y0 + Hh - nir * 90, 32, nir * 90);
     [400, 450, 500, 550, 600, 650, 700].forEach((nm) => tekst(x, String(nm), X0 + (nm - 400) / 300 * B, Y0 + Hh + 4, 12, K.BL, "center"));
     tekst(x, "NIR", X0 + B + 30, Y0 + Hh + 4, 12, K.BL, "center");
     const g = x.createLinearGradient(40, 0, 340, 0); g.addColorStop(0, "#ff8a2a"); g.addColorStop(0.45, "#ffe8d0"); g.addColorStop(1, "#66ddff");
-    x.fillStyle = g; x.fillRect(40, 214, 300, 8); tekst(x, "WARM", 4, 212, 12, K.OR); tekst(x, "KOEL", 388, 212, 12, K.BL, "right");
-    const mk = 40 + (S.kelvin - 2000) / 6500 * 300; x.fillStyle = "#ffffff"; x.beginPath(); x.moveTo(mk - 5, 204); x.lineTo(mk + 5, 204); x.lineTo(mk, 212); x.fill();
-    tekst(x, `LICHT ${Math.round(lux / 40)} % · IR ${Math.round(nir * 8)} % · FLIKKER ${LI.flikker ? "METEN ..." : "100 HZ: GEEN"}`, 4, 234, 12, K.PE);
+    x.fillStyle = g; x.fillRect(40, 176, 300, 8); tekst(x, "WARM", 4, 174, 12, K.OR); tekst(x, "KOEL", 388, 174, 12, K.BL, "right");
+    const mk = 40 + (S.kelvin - 2000) / 6500 * 300; x.fillStyle = "#ffffff"; x.beginPath(); x.moveTo(mk - 5, 166); x.lineTo(mk + 5, 166); x.lineTo(mk, 174); x.fill();
+    tekst(x, `LICHT ${Math.round(lux / 40)} % · IR ${Math.round(nir * 8)} % · FLIKKER ${LI.flikker ? "METEN ..." : "100 HZ: GEEN"}`, 4, 190, 12, K.PE);
   }
 
   // 4.1 spirit level (2D bubble), 4.2 angle, 4.8 vibration
@@ -993,7 +1009,7 @@
   // watch canvas, tone wave
   function tekenBewaking(nu) {
     const x = doek("al_canvas"); if (!x) return;
-    x.clearRect(0, 0, 392, 196);
+    x.clearRect(0, 0, 392, 160);   // 392 x 160 as on the device: value, bar 88..114, history 120..160
     const d = M.db; push(hist.al, d, 120);
     if (AL.aan && d > AL.grens) { AL.alarm = true; ZIJ("p_alarm", 0, "STOP\nALARM"); }
     const knip = AL.alarm && Math.floor(nu / 400) % 2;
@@ -1003,9 +1019,19 @@
     tekst(x, `BOVEN ${AL.grens} DB`, 388, 44, 30, K.GEEL, "right");
     rond(x, 8, 90, 380, 22, 6, "#2a4a5a"); const f = (v) => 8 + (v - 30) / 70 * 380;
     rond(x, 8, 92, Math.max(2, f(d) - 8), 18, 5, d > AL.grens ? K.RD : K.GR); x.fillStyle = "#fff"; x.fillRect(f(AL.grens) - 1, 88, 3, 26);
-    rond(x, 8, 120, 380, 72, 6, "#2a4a5a"); tekst(x, "LAATSTE 2 MINUTEN", 14, 124, 12, K.GRIJS);
-    x.setLineDash([5, 4]); x.strokeStyle = K.GEEL; x.lineWidth = 1; const yg = 188 - (AL.grens - 30) / 70 * 64; x.beginPath(); x.moveTo(8, yg); x.lineTo(388, yg); x.stroke(); x.setLineDash([]);
-    lijnGrafiek(x, hist.al, 12, 124, 372, 64, K.GR, 30, 100);
+    rond(x, 8, 120, 380, 40, 6, "#2a4a5a"); tekst(x, "LAATSTE 2 MINUTEN", 14, 121, 12, K.GRIJS);
+    x.setLineDash([5, 4]); x.strokeStyle = K.GEEL; x.lineWidth = 1; const yg = 156 - (AL.grens - 30) / 70 * 30; x.beginPath(); x.moveTo(8, yg); x.lineTo(388, yg); x.stroke(); x.setLineDash([]);
+    lijnGrafiek(x, hist.al, 12, 126, 372, 30, K.GR, 30, 100);
+    alPillen();
+  }
+  // TOON / LICHT / NAAR HA: on/off pills under the drawing (on = colour + AAN, off = dark + UIT)
+  function alPillen() {
+    [["al_toon_k", "TOON", "toon", K.OR], ["al_licht_k", "LICHT", "licht", K.LI], ["al_ha_k", "NAAR HA", "ha", K.BL]].forEach(([id, naam, s, kl]) => {
+      const el = ID[id]; if (!el) return;
+      const aan = !!AL[s], l = el.querySelector(".lbl");
+      el.style.background = aan ? kl : "#2a2a38"; el._bg = el.style.background;
+      if (l) { l.textContent = `${naam} ${aan ? "AAN" : "UIT"}`; l.style.color = aan ? "#000" : "#8a8aa0"; }
+    });
   }
   function tekenGolf(nu) {
     const x = doek("to_golf"); if (!x) return;

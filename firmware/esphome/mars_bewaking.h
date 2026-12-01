@@ -42,9 +42,10 @@ inline void teken_bewaking(lv_obj_t *c, AlarmStaat &s, int sensor, const char *n
   Doek d(c);
   if (!begin_frame(c, s.bg)) {
     d.begin();
+    // canvas 392 x 160: value 0..88, bar 92..122, history 126..160 (TOON / LICHT / NAAR HA are pills below)
     d.rect(0, 92, W, 30, PANEEL, 6);
-    d.rect(0, 130, W, 66, PANEEL, 6);
-    d.tekst(6, 132, 200, "LAATSTE 2 MINUTEN", F12, GRIJS);
+    d.rect(0, 126, W, 34, PANEEL, 6);
+    d.tekst(6, 127, 200, "LAATSTE 2 MINUTEN", F12, GRIJS);
     d.end();
     bewaar(c, s.bg);
   }
@@ -105,7 +106,7 @@ inline void teken_bewaking(lv_obj_t *c, AlarmStaat &s, int sensor, const char *n
     glo -= stap;
     ghi += stap;
   }
-  auto Y = [&](float h) { return 190 - (h - glo) / (ghi - glo) * 44; };
+  auto Y = [&](float h) { return 156 - (h - glo) / (ghi - glo) * 26; };
   float yg = Y(grens);
   for (int x = 4; x < W - 4; x += 8)
     d.lijn(x, yg, x + 4, yg, OR, 1);
@@ -123,8 +124,9 @@ inline void teken_bewaking(lv_obj_t *c, AlarmStaat &s, int sensor, const char *n
     px = x;
     py = y;
   }
-  snprintf(b, sizeof(b), "TOON %s · LICHT %s · HA %s", toon ? "AAN" : "UIT", licht ? "AAN" : "UIT", ha ? "AAN" : "UIT");
-  d.tekst(W - 230, 132, 224, b, F12, PE, LV_TEXT_ALIGN_RIGHT);
+  (void) toon;   // shown on the pills under the drawing
+  (void) licht;
+  (void) ha;
   d.end();
   lv_obj_invalidate(c);
 }
