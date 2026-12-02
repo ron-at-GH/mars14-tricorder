@@ -294,9 +294,9 @@ inline void test_task(void *) {
     else
       probe_tekst(gw, sizeof(gw), e, ms);
   }
-  probe_tekst(c1, sizeof(c1), tcp_probe(ipaddr_addr("1.1.1.1"), 80, 4000, &ms), ms);
+  probe_tekst(c1, sizeof(c1), tcp_probe(ipaddr_addr("1.1.1.1"), 80, 8000, &ms), ms);
   if (qip != 0)
-    probe_tekst(c2, sizeof(c2), tcp_probe(qip, 443, 4000, &ms), ms);
+    probe_tekst(c2, sizeof(c2), tcp_probe(qip, 443, 8000, &ms), ms);
   else
     snprintf(c2, sizeof(c2), "-");
   snprintf(test_txt(), 128, "%s%s · 1.1.1.1 %s · QMUSIC %s", hersteld ? "ROUTE HERSTELD · " : "", dns, c1, c2);

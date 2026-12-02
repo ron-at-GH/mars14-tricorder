@@ -2291,7 +2291,7 @@ for (int i = 0; i < {WF_N}; i++) {{
 }}
 int ts = mars_wifi::test_st();
 if (millis() - id(wf_melding_t) < 8000 && !id(wf_melding).empty()) lv_label_set_text(id(wf_st), id(wf_melding).c_str());
-else if (ts == 1) lv_label_set_text(id(wf_st), "INTERNETTEST ... (MAX 10 S)");
+else if (ts == 1) lv_label_set_text(id(wf_st), "INTERNETTEST ... (MAX 20 S)");
 else if (ts == 2) lv_label_set_text(id(wf_st), mars_wifi::test_txt());
 else lv_label_set_text(id(wf_st), v.empty() ? "TIK ZOEKEN" : "");
 lv_label_set_text(id(wf_uitleg), ts == 2 && mars_wifi::test_txt2()[0] ? mars_wifi::test_txt2() : "{WF_UITLEG}");
