@@ -293,6 +293,12 @@ def main():
             sensoren = blok(t, "sensor:", r"^\S")
     for r in pags:  # the guest status labels of the mode menus are now on the MODI page
         pass
+    # ESPHome allocates canvas buffers without clearing them: until a mode has drawn its first frame its page
+    # showed random memory ("snow"). Paint every canvas black once at boot (as M.A.R.S. since 01-12).
+    doeken = list(dict.fromkeys(re.findall(r"- canvas:\s*(?:\{\s*)?id:\s*(\w+)", "\n".join(pags))))
+    opstart = ["            // no \"snow\": canvases start black"] + [
+        f"            lv_canvas_fill_bg((lv_obj_t *) id({d}), lv_color_hex(0x000000), LV_OPA_COVER);" for d in doeken
+    ] + opstart
     uit = KOP.format(opstart="\n".join(opstart), sensoren="\n".join(sensoren), intervallen="\n".join(ints),
                      top="\n".join(tops), modi_pagina=modi_pagina(), paginas="\n".join(met_modi_hoek(pags)))
     # the per-mode TERUG NAAR M.A.R.S. buttons stay (handy), their status labels are not updated any more: hide them
