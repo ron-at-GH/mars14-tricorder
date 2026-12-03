@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "esp_heap_caps.h"
+#include "esp_system.h"   // esp_reset_reason(): warm restart (MODI, OTA) vs. switched on (SHT45 correction)
 #include "lvgl.h"
 
 namespace mt {

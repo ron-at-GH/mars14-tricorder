@@ -2632,16 +2632,24 @@ config = {
                 # self-heating in the case (screen + ESP): measured 28/29-11 against the room sensors in HA,
                 # +3.0..3.5 °C once warm. Checked 01-12 against LUMI + iSense (28-11..01-12): on the battery
                 # +0.2 °C after 1 h, but on USB / charging 0.8..1 °C warmer, and too low in the first minutes
-                # -> warm-up time constant 15 min (was 10) and an extra 0.9 °C on USB that follows the plug in ~5 min
+                # -> warm-up time constant 15 min (was 10) and an extra 0.9 °C on USB that follows the plug in ~5 min.
+                # 03-12: after a restart (back from MODI, OTA, crash) the case is already warm, but millis() starts at
+                # 0: it read 3-4 °C too high for a quarter of an hour (26.9 °C at 18:41) -> only ramp up after a real
+                # power-on, otherwise the full correction (and the USB part from the current plug state) at once
                 "temperature": {"name": "SHT45 temperatuur", "id": "sht_t", "accuracy_decimals": 2,
                                 "filters": [{"lambda": Lambda(
+                                    "static const bool warm = esp_reset_reason() != ESP_RST_POWERON &&\n"
+                                    "                         esp_reset_reason() != ESP_RST_UNKNOWN;\n"
                                     "static float usb_w = 0;   // 0..1: how far the extra USB warmth has built up\n"
+                                    "static bool usb_bekend = !warm;   // warm start: take the plug state once it is read\n"
                                     "static uint32_t vorig = 0;\n"
                                     "uint32_t nu = millis();\n"
                                     "float dt = vorig ? (nu - vorig) / 1000.0f : 0;\n"
                                     "vorig = nu;\n"
-                                    "usb_w += ((id(op_usb) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 300.0f));\n"
-                                    "return x - 3.3f * (1.0f - expf(-(float) nu / 900000.0f)) - 0.9f * usb_w;")}]},
+                                    "if (!usb_bekend && nu > 6000) { usb_w = id(op_usb) ? 1.0f : 0.0f; usb_bekend = true; }\n"
+                                    "else usb_w += ((id(op_usb) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 300.0f));\n"
+                                    "float eigen = warm ? 3.3f : 3.3f * (1.0f - expf(-(float) nu / 900000.0f));\n"
+                                    "return x - eigen - 0.9f * usb_w;")}]},
                 # same water vapour, at the corrected (cooler) air temperature -> higher RH; the dew point stays
                 "humidity": {"name": "SHT45 luchtvochtigheid", "id": "sht_rv", "accuracy_decimals": 1,
                              "filters": [{"lambda": Lambda(
