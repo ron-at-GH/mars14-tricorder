@@ -106,7 +106,7 @@ sensor:
             if (usb_w < 0) usb_w = usb ? 1.0f : 0.0f;   // a guest starts warm: take the current state at once
             else usb_w += ((usb ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-(float) (nu - vorig) / 300000.0f));
             vorig = nu;
-            return x - 3.3f - 0.9f * usb_w;
+            return x - 3.3f - 0.4f * usb_w;   // halved 04-12 (M.A.R.S. too: charge-current dependent)
     humidity:
       id: rv_s
       accuracy_decimals: 1

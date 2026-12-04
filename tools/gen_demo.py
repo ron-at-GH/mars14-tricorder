@@ -2606,6 +2606,30 @@ config = {
                {"platform": "template", "name": "Accu", "id": "accu_s", "unit_of_measurement": "%",
                 "device_class": "battery", "state_class": "measurement", "accuracy_decimals": 0,
                 "update_interval": "30s", "lambda": Lambda(AXP_C + "return pct >= 0 ? (float) pct : NAN;")},
+               # diagnostics for the temperature correction (04-12): the charger heats the case depending on the
+               # charge current, so a fixed USB offset was +1 °C one day and -1 °C another. Logged in HA to fit a
+               # correction on the charger chip temperature (AXP2101 die temperature, ADC 0x3C/0x3D).
+               {"platform": "template", "name": "Laadchip temperatuur", "id": "axp_tdie", "unit_of_measurement": "°C",
+                "device_class": "temperature", "state_class": "measurement", "accuracy_decimals": 1,
+                "entity_category": "diagnostic", "update_interval": "30s", "lambda": Lambda(
+                    "auto *bus = id(i2c_bus);\n"
+                    "static bool aan = false;\n"
+                    "if (!aan) {   // ADC channel enable (0x30) bit 4 = die temperature; keep the other channels\n"
+                    "  uint8_t r = 0x30, v = 0;\n"
+                    "  if (bus->write_readv(0x34, &r, 1, &v, 1) != i2c::ERROR_OK) return NAN;\n"
+                    "  uint8_t w[2] = {0x30, (uint8_t) (v | 0x10)};\n"
+                    "  bus->write(0x34, w, 2);\n"
+                    "  aan = true;\n"
+                    "  return NAN;   // first conversion not ready yet\n"
+                    "}\n"
+                    "uint8_t r = 0x3C, d[2] = {0, 0};\n"
+                    "if (bus->write_readv(0x34, &r, 1, d, 2) != i2c::ERROR_OK) return NAN;\n"
+                    "uint16_t raw = ((d[0] & 0x3F) << 8) | d[1];\n"
+                    "return 22.0f + (7274.0f - raw) / 20.0f;   // AXP2101 datasheet conversion")},
+               {"platform": "template", "name": "SHT45 ruw", "id": "sht_ruw", "unit_of_measurement": "°C",
+                "device_class": "temperature", "state_class": "measurement", "accuracy_decimals": 2,
+                "entity_category": "diagnostic", "update_interval": "30s",
+                "lambda": Lambda("return id(sht_t).get_raw_state();   // before the self-heating correction")},
                {"platform": "motion", "type": "acceleration_x", "id": "imu_ax", "motion_id": "imu"},
                {"platform": "motion", "type": "acceleration_y", "id": "imu_ay", "motion_id": "imu"},
                {"platform": "motion", "type": "acceleration_z", "id": "imu_az", "motion_id": "imu"},
@@ -2649,7 +2673,7 @@ config = {
                                     "if (!usb_bekend && nu > 6000) { usb_w = id(op_usb) ? 1.0f : 0.0f; usb_bekend = true; }\n"
                                     "else usb_w += ((id(op_usb) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 300.0f));\n"
                                     "float eigen = warm ? 3.3f : 3.3f * (1.0f - expf(-(float) nu / 900000.0f));\n"
-                                    "return x - eigen - 0.9f * usb_w;")}]},
+                                    "return x - eigen - 0.4f * usb_w;   // USB part halved 04-12, see Laadchip temperatuur")}]},
                 # same water vapour, at the corrected (cooler) air temperature -> higher RH; the dew point stays
                 "humidity": {"name": "SHT45 luchtvochtigheid", "id": "sht_rv", "accuracy_decimals": 1,
                              "filters": [{"lambda": Lambda(
