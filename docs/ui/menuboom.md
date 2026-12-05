@@ -59,7 +59,7 @@ HOOFDMENU
 
 ### HOOFDMENU  ▸ menu
 
-Startscherm. Vier hoofdgroepen plus rij 5 MODI: één tik start het programma MODI (spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; meten en registreren gaan door; ook 2x snel op de AAN/UIT-knop drukken, 1x drukken = wakker), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s ingedrukt houden).
+Startscherm. Vier hoofdgroepen plus rij 5 MODI: één tik start het programma MODI (spellen, wachtpost, wachter, lab) van de micro-SD; de balk bovenaan toont een lopende registratie, rechtsboven de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; meten en registreren gaan door; ook 2x snel op de AAN/UIT-knop drukken, 1x drukken = wakker), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s ingedrukt houden). Accubeveiliging: de accu laadt alleen als het in het kastje tussen 0 en 45 °C is en de laadchip onder 60 °C blijft (anders staat bij de accu LADEN UIT met de reden); op de accu bij 5 % verschijnt ACCU LEEG en gaat M.A.R.S. na 30 s uit, tenzij de USB-kabel erin gaat.
 
 - Gaat naar: INSTELLINGEN, BEWAKING, 1 · HUISSYSTEMEN, 2.1 · PARAMETERS, 3 · MEDIA, 4 · MEETINSTRUMENTEN, SOFTWARE
 - Knoppen: SLAAP, UIT-ZETTEN, JA, UIT, ANNULEER

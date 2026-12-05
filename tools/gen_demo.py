@@ -1258,6 +1258,32 @@ PAGE_IDS = [p["id"] for p in PAGES]
 
 # battery on the main menu: fill 0..32 px, green / orange / red, text with % and USB / LAADT / hours left
 accu_lambda = AXP_C + """id(op_usb) = usb;   // for the temperature correction (charging warms the case)
+// ---- battery protection (05-12). The LiPo has no temperature sensor of its own (2 wires, no NTC), so the
+// charger cannot see how cold or warm the cell is. The SHT45 raw value is the temperature inside the case,
+// where the cell sits: charge only between 0 and 45 °C, and only while the charger chip stays below 60 °C.
+// Hysteresis: charging resumes between 3 and 42 °C with the chip below 50 °C. AXP2101 reg 0x18 bit 1.
+{
+  float tk = id(sht_t).get_raw_state(), tc = id(axp_tdie).state;
+  int p = id(laad_pauze);
+  if (!std::isnan(tk) && tk < 0.0f) p = 1;
+  else if (!std::isnan(tk) && tk > 45.0f) p = 2;
+  else if (!std::isnan(tc) && tc > 60.0f) p = 3;
+  else if (p != 0 && (std::isnan(tk) || (tk > 3.0f && tk < 42.0f)) && (std::isnan(tc) || tc < 50.0f)) p = 0;
+  if (p != id(laad_pauze) || !id(laad_init)) {
+    uint8_t r = 0x18, v = 0;
+    if (id(i2c_bus)->write_readv(0x34, &r, 1, &v, 1) == i2c::ERROR_OK) {
+      uint8_t w[2] = {0x18, (uint8_t) (p == 0 ? (v | 0x02) : (v & ~0x02))};
+      id(i2c_bus)->write(0x34, w, 2);
+      if (p != id(laad_pauze))
+        ESP_LOGW("accu", "laden %s (kast %.1f °C, laadchip %.1f °C)", p == 0 ? "weer aan" :
+                 p == 1 ? "gepauzeerd: te koud" : p == 2 ? "gepauzeerd: te warm" : "gepauzeerd: laadchip te warm", tk, tc);
+      id(laad_pauze) = p;
+      id(laad_init) = true;
+    }
+  }
+}
+// empty battery on the battery (not on USB): warn on the main menu, switch off after 30 s (script accu_leeg)
+if (pct >= 0 && pct <= 5 && !usb && !id(accu_leeg).is_running()) id(accu_leeg).execute();
 lv_obj_t *vul = (lv_obj_t *) id(hm_bat_vul), *t = (lv_obj_t *) id(hm_bat_t);
 char b[40];
 uint32_t k;
@@ -1268,7 +1294,9 @@ if (pct < 0) {
 } else {
   lv_obj_set_width(vul, std::max(2, 32 * pct / 100));
   k = pct > 50 ? 0x66CC66 : pct > 20 ? 0xFF9900 : 0xFF4444;
-  if (laadt) snprintf(b, sizeof(b), "%d %% · LAADT", pct);
+  static const char *waarom[4] = {"", "TE KOUD", "TE WARM", "LAADCHIP HEET"};
+  if (usb && id(laad_pauze)) snprintf(b, sizeof(b), "%d %% · LADEN UIT: %s", pct, waarom[id(laad_pauze) & 3]);
+  else if (laadt) snprintf(b, sizeof(b), "%d %% · LAADT", pct);
   else if (usb) snprintf(b, sizeof(b), "%d %% · USB", pct);
   else snprintf(b, sizeof(b), "%d %% · CA. %.0f U", pct, accu_h);
 }
@@ -2507,6 +2535,16 @@ config = {
                                                        # the clock and the date/time in saved file names
                                                        {"pcf85063.read_time": {"id": "rtc"}},
                                                        {"lambda": Lambda(CANVAS_LEEG)},   # no "snow" on the canvases
+                                                       # AXP2101 power-off voltage (VSYS, reg 0x24 bits 2:0 =
+                                                       # 2.6 V + n x 0.1 V): 3.0 V instead of the factory 2.6 V, so
+                                                       # the cell is never drained that deep; not higher, because
+                                                       # Wi-Fi current peaks dip VSYS (5 % auto-off does the normal work)
+                                                       {"lambda": Lambda(
+                                                           "uint8_t r = 0x24, v = 0;\n"
+                                                           "if (id(i2c_bus)->write_readv(0x34, &r, 1, &v, 1) == i2c::ERROR_OK) {\n"
+                                                           "  uint8_t w[2] = {0x24, (uint8_t) ((v & 0xF8) | 4)};   // 3.0 V\n"
+                                                           "  id(i2c_bus)->write(0x34, w, 2);\n"
+                                                           "}")},
                                                        {"lambda": Lambda("id(mars)->set_volume_level(id(vol_niv));\n"
                                                                       + MT_FONTS)},
                                                        {"script.execute": "par_toon"},
@@ -2601,7 +2639,10 @@ config = {
                     for k, v in HA_TEKST.items()] + [
                    {"platform": "template", "name": "Voeding", "id": "voeding_s", "icon": "mdi:power-plug-battery",
                     "update_interval": "30s", "lambda": Lambda(
-                        AXP_C + "return std::string(laadt ? \"USB · LAADT\" : usb ? \"USB\" : bat ? \"ACCU\" : \"?\");")}],
+                        AXP_C + "static const char *waarom[4] = {\"\", \"TE KOUD\", \"TE WARM\", \"LAADCHIP HEET\"};\n"
+                        "if (usb && id(laad_pauze)) return std::string(\"USB · LADEN GEPAUZEERD (\") + "
+                        "waarom[id(laad_pauze) & 3] + \")\";\n"
+                        "return std::string(laadt ? \"USB · LAADT\" : usb ? \"USB\" : bat ? \"ACCU\" : \"?\");")}],
     "sensor": [{"platform": "homeassistant", "id": k, "entity_id": v, "internal": True} for k, v in HA_SENSOR.items()] + [
                {"platform": "template", "name": "Accu", "id": "accu_s", "unit_of_measurement": "%",
                 "device_class": "battery", "state_class": "measurement", "accuracy_decimals": 0,
@@ -2722,6 +2763,9 @@ config = {
         {"id": "la_modus", "type": "int", "initial_value": "0"},
         {"id": "la_smal", "type": "bool", "initial_value": "false"},
         {"id": "op_usb", "type": "bool", "initial_value": "false"},   # USB power present (AXP2101, every 5 s)
+        # battery protection: 0 charging allowed, 1 too cold, 2 too warm, 3 charger chip hot (accu_lambda)
+        {"id": "laad_pauze", "type": "int", "initial_value": "0"},
+        {"id": "laad_init", "type": "bool", "initial_value": "false"},
         {"id": "la_achter", "type": "bool", "initial_value": "false", "restore_value": True},   # 4.3: measure from the back    # 4.3: narrow beam (ROI 4x4)
         {"id": "al_volg", "type": "bool", "initial_value": "false", "restore_value": True},   # 2.6: alarm follows the limit
         {"id": "an_masker", "type": "bool", "initial_value": "false", "restore_value": True},   # 3.3: hearing masks
@@ -2815,6 +2859,19 @@ config = {
         {"id": "ko_melding_t", "type": "uint32_t", "initial_value": "0"},
     ],
     "script": [
+        # battery empty (5 %, not on USB): main menu with the power-off window as a warning, 30 s later off
+        # (unless the USB cable went in); the AXP2101 cut-off voltage stays as a backstop
+        {"id": "accu_leeg", "mode": "single", "then": [
+            {"lambda": Lambda(SCHERM_AAN)},
+            {"lvgl.page.show": {"id": "p_hoofd", "animation": "NONE"}},
+            {"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
+                              "lv_label_set_text((lv_obj_t *) id(hm_uit_t), \"ACCU LEEG · UIT OVER 30 S\");")},
+            {"delay": "30s"},
+            {"if": {"condition": {"lambda": Lambda(AXP_C + "return pct >= 0 && pct <= 5 && !usb;")},
+                    "then": UIT_NU,
+                    "else": [{"lambda": Lambda(UIT_VENSTER + "lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
+                                               "lv_label_set_text((lv_obj_t *) id(hm_uit_t), "
+                                               "\"M.A.R.S. 14 UITZETTEN?\");")}]}}]},
         {"id": "reg_update", "then": [{"lambda": Lambda(reg_update)}]},
         {"id": "par_toon", "then": [{"lambda": Lambda(par_toon)}]},
         {"id": "stap_reg_duur", "parameters": {"r": "int"}, "then": [{"lambda": Lambda(
@@ -2975,7 +3032,9 @@ UITLEG = {
                         "de gekozen parameters. Zijbalk: INSTELLINGEN, SLAAP (scherm uit; tik = terug waar je was; "
                         "meten en registreren gaan door; ook 2x snel op de AAN/UIT-knop drukken, 1x drukken = wakker), BEWAKING, UITZETTEN (vraagt om bevestiging en schakelt M.A.R.S. 14 dan echt "
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
-                        "ingedrukt houden)."),
+                        "ingedrukt houden). Accubeveiliging: de accu laadt alleen als het in het kastje tussen 0 en "
+                        "45 °C is en de laadchip onder 60 °C blijft (anders staat bij de accu LADEN UIT met de reden); "
+                        "op de accu bij 5 % verschijnt ACCU LEEG en gaat M.A.R.S. na 30 s uit, tenzij de USB-kabel erin gaat."),
     "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
                        "(onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop "
                        "hij nu zit (THUIS, HOTSPOT TELEFOON of OPEN); in de elleboog staat dan WIFI, TEL of OPEN met het signaal. "
