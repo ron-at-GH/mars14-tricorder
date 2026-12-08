@@ -91,22 +91,26 @@ sensor:
     address: 0x44
     update_interval: 10s
     # self-heating in the case (as M.A.R.S.): a guest always starts warm, so the full -3,3 °C at once
-    # plus 0.9 °C extra while on USB (charging warms the case; as M.A.R.S. since 01-12): AXP2101 status 1 bit 5,
-    # read with every measurement, the extra correction follows the plug in ~5 min
+    # plus 0.9 °C extra while charging at full current (below ~80 %; as M.A.R.S. since 08-12): AXP2101
+    # status 2 bits 6:5 = 01 (charging) and fuel gauge 0xA4, read with every measurement, smoothed ~10 min
     temperature:
       id: temp_s
       accuracy_decimals: 2
       filters:
         - lambda: |-
-            static float usb_w = -1;   // 0..1: how far the extra USB warmth has built up
+            static float usb_w = -1;   // 0..1: how far the extra charging warmth has built up
             static uint32_t vorig = 0;
-            uint8_t reg = 0x00, v = 0;
-            bool usb = id(i2c_bus)->write_readv(0x34, &reg, 1, &v, 1) == i2c::ERROR_OK && (v & 0x20);
+            auto axp = [](uint8_t reg) -> int {
+              uint8_t v = 0;
+              return id(i2c_bus)->write_readv(0x34, &reg, 1, &v, 1) == i2c::ERROR_OK ? v : -1;
+            };
+            int s2 = axp(0x01), pct = axp(0xA4);
+            bool hard = s2 >= 0 && ((s2 >> 5) & 3) == 1 && pct >= 0 && pct < 80;
             uint32_t nu = millis();
-            if (usb_w < 0) usb_w = usb ? 1.0f : 0.0f;   // a guest starts warm: take the current state at once
-            else usb_w += ((usb ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-(float) (nu - vorig) / 300000.0f));
+            if (usb_w < 0) usb_w = hard ? 1.0f : 0.0f;   // a guest starts warm: take the current state at once
+            else usb_w += ((hard ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-(float) (nu - vorig) / 600000.0f));
             vorig = nu;
-            return x - 3.3f - 0.4f * usb_w;   // halved 04-12 (M.A.R.S. too: charge-current dependent)
+            return x - 3.3f - 0.9f * usb_w;
     humidity:
       id: rv_s
       accuracy_decimals: 1

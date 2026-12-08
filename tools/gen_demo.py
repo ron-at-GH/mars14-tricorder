@@ -1257,7 +1257,10 @@ page("p_dev", w)
 PAGE_IDS = [p["id"] for p in PAGES]
 
 # battery on the main menu: fill 0..32 px, green / orange / red, text with % and USB / LAADT / hours left
-accu_lambda = AXP_C + """id(op_usb) = usb;   // for the temperature correction (charging warms the case)
+accu_lambda = AXP_C + """id(op_usb) = usb;
+// temperature correction: only charging at full current warms the case (constant-current phase, below ~80 %);
+// near full the charger tapers off and adds no measurable heat (checks 28-11..01-12 and 04/05-12)
+id(op_laadt_hard) = laadt && pct >= 0 && pct < 80;
 // ---- battery protection (05-12). The LiPo has no temperature sensor of its own (2 wires, no NTC), so the
 // charger cannot see how cold or warm the cell is. The SHT45 raw value is the temperature inside the case,
 // where the cell sits: charge only between 0 and 45 °C, and only while the charger chip stays below 60 °C.
@@ -2711,10 +2714,24 @@ config = {
                                     "uint32_t nu = millis();\n"
                                     "float dt = vorig ? (nu - vorig) / 1000.0f : 0;\n"
                                     "vorig = nu;\n"
-                                    "if (!usb_bekend && nu > 6000) { usb_w = id(op_usb) ? 1.0f : 0.0f; usb_bekend = true; }\n"
-                                    "else usb_w += ((id(op_usb) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 300.0f));\n"
-                                    "float eigen = warm ? 3.3f : 3.3f * (1.0f - expf(-(float) nu / 900000.0f));\n"
-                                    "return x - eigen - 0.4f * usb_w;   // USB part halved 04-12, see Laadchip temperatuur")}]},
+                                    "// 08-12: the extra warmth comes from charging at full current (below ~80 %), not from\n"
+                                    "// USB as such: near full it was 0.6..0.7 °C too low with a fixed USB offset. Smoothed ~10 min.\n"
+                                    "if (!usb_bekend && nu > 6000) { usb_w = id(op_laadt_hard) ? 1.0f : 0.0f; usb_bekend = true; }\n"
+                                    "else usb_w += ((id(op_laadt_hard) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 600.0f));\n"
+                                    "// 08-12: 'restart = already warm' was wrong right after switching on (OTA 5 min after\n"
+                                    "// power-on: 3.3 °C off a cold case). The warm-up now counts from the real power-on, kept\n"
+                                    "// as clock time in flash (aan_sinds): also right after OTA, MODI or a crash.\n"
+                                    "static int32_t start_s = -1;\n"
+                                    "time_t klok = ::time(nullptr);\n"
+                                    "if (start_s < 0 && klok > 1735689600) {   // clock set (RTC or HA)\n"
+                                    "  int32_t nu_s = (int32_t) klok;\n"
+                                    "  if (!warm) { start_s = nu_s - (int32_t) (nu / 1000); id(aan_sinds) = start_s; }\n"
+                                    "  else if (id(aan_sinds) > 0 && id(aan_sinds) <= nu_s) start_s = id(aan_sinds);\n"
+                                    "  else start_s = nu_s - 3600;   // power-on time unknown: assume warm\n"
+                                    "}\n"
+                                    "float aan_s = start_s >= 0 ? (float) ((int32_t) klok - start_s) : nu / 1000.0f;\n"
+                                    "float eigen = 3.3f * (1.0f - expf(-std::max(0.0f, aan_s) / 900.0f));\n"
+                                    "return x - eigen - 0.9f * usb_w;")}]},
                 # same water vapour, at the corrected (cooler) air temperature -> higher RH; the dew point stays
                 "humidity": {"name": "SHT45 luchtvochtigheid", "id": "sht_rv", "accuracy_decimals": 1,
                              "filters": [{"lambda": Lambda(
@@ -2763,6 +2780,9 @@ config = {
         {"id": "la_modus", "type": "int", "initial_value": "0"},
         {"id": "la_smal", "type": "bool", "initial_value": "false"},
         {"id": "op_usb", "type": "bool", "initial_value": "false"},   # USB power present (AXP2101, every 5 s)
+        {"id": "op_laadt_hard", "type": "bool", "initial_value": "false"},   # charging below 80 % (heats the case)
+        # clock time (epoch s) of the last real power-on: the SHT45 warm-up counts from here, also after a restart
+        {"id": "aan_sinds", "type": "int", "initial_value": "0", "restore_value": True},
         # battery protection: 0 charging allowed, 1 too cold, 2 too warm, 3 charger chip hot (accu_lambda)
         {"id": "laad_pauze", "type": "int", "initial_value": "0"},
         {"id": "laad_init", "type": "bool", "initial_value": "false"},
