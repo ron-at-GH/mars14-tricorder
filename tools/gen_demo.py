@@ -2708,16 +2708,18 @@ config = {
                                 "filters": [{"lambda": Lambda(
                                     "static const bool warm = esp_reset_reason() != ESP_RST_POWERON &&\n"
                                     "                         esp_reset_reason() != ESP_RST_UNKNOWN;\n"
-                                    "static float usb_w = 0;   // 0..1: how far the extra USB warmth has built up\n"
+                                    "static float extra = 0;   // °C extra for the power supply, follows its target smoothly\n"
                                     "static bool usb_bekend = !warm;   // warm start: take the plug state once it is read\n"
                                     "static uint32_t vorig = 0;\n"
                                     "uint32_t nu = millis();\n"
                                     "float dt = vorig ? (nu - vorig) / 1000.0f : 0;\n"
                                     "vorig = nu;\n"
-                                    "// 08-12: the extra warmth comes from charging at full current (below ~80 %), not from\n"
-                                    "// USB as such: near full it was 0.6..0.7 °C too low with a fixed USB offset. Smoothed ~10 min.\n"
-                                    "if (!usb_bekend && nu > 6000) { usb_w = id(op_laadt_hard) ? 1.0f : 0.0f; usb_bekend = true; }\n"
-                                    "else usb_w += ((id(op_laadt_hard) ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-dt / 600.0f));\n"
+                                    "// 08-12: charging at full current (below ~80 %) warms the case 0.9 °C. 12-12 (3.9 h of data):\n"
+                                    "// charging near full +0.18 °C, but on USB with a full battery a steady +0.44 °C (the USB\n"
+                                    "// supply itself) -> 0.4 °C on USB without hard charging. Smoothed ~10 min.\n"
+                                    "float doel = id(op_laadt_hard) ? 0.9f : id(op_usb) ? 0.4f : 0.0f;\n"
+                                    "if (!usb_bekend && nu > 6000) { extra = doel; usb_bekend = true; }\n"
+                                    "else extra += (doel - extra) * (1.0f - expf(-dt / 600.0f));\n"
                                     "// 08-12: 'restart = already warm' was wrong right after switching on (OTA 5 min after\n"
                                     "// power-on: 3.3 °C off a cold case). The warm-up now counts from the real power-on, kept\n"
                                     "// as clock time in flash (aan_sinds): also right after OTA, MODI or a crash.\n"
@@ -2731,7 +2733,7 @@ config = {
                                     "}\n"
                                     "float aan_s = start_s >= 0 ? (float) ((int32_t) klok - start_s) : nu / 1000.0f;\n"
                                     "float eigen = 3.3f * (1.0f - expf(-std::max(0.0f, aan_s) / 900.0f));\n"
-                                    "return x - eigen - 0.9f * usb_w;")}]},
+                                    "return x - eigen - extra;")}]},
                 # same water vapour, at the corrected (cooler) air temperature -> higher RH; the dew point stays
                 "humidity": {"name": "SHT45 luchtvochtigheid", "id": "sht_rv", "accuracy_decimals": 1,
                              "filters": [{"lambda": Lambda(

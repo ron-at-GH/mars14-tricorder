@@ -104,13 +104,16 @@ sensor:
               uint8_t v = 0;
               return id(i2c_bus)->write_readv(0x34, &reg, 1, &v, 1) == i2c::ERROR_OK ? v : -1;
             };
-            int s2 = axp(0x01), pct = axp(0xA4);
+            int s1 = axp(0x00), s2 = axp(0x01), pct = axp(0xA4);
             bool hard = s2 >= 0 && ((s2 >> 5) & 3) == 1 && pct >= 0 && pct < 80;
+            bool usb = s1 >= 0 && (s1 & 0x20);
+            // 12-12: on USB without hard charging still +0.4 °C (the USB supply itself), as M.A.R.S.
+            float doel = hard ? 0.9f : usb ? 0.4f : 0.0f;
             uint32_t nu = millis();
-            if (usb_w < 0) usb_w = hard ? 1.0f : 0.0f;   // a guest starts warm: take the current state at once
-            else usb_w += ((hard ? 1.0f : 0.0f) - usb_w) * (1.0f - expf(-(float) (nu - vorig) / 600000.0f));
+            if (usb_w < 0) usb_w = doel;   // a guest starts warm: take the current state at once
+            else usb_w += (doel - usb_w) * (1.0f - expf(-(float) (nu - vorig) / 600000.0f));
             vorig = nu;
-            return x - 3.3f - 0.9f * usb_w;
+            return x - 3.3f - usb_w;   // usb_w is the extra in °C here
     humidity:
       id: rv_s
       accuracy_decimals: 1
