@@ -1285,8 +1285,19 @@ id(op_laadt_hard) = laadt && pct >= 0 && pct < 80;
     }
   }
 }
-// empty battery on the battery (not on USB): warn on the main menu, switch off after 30 s (script accu_leeg)
-if (pct >= 0 && pct <= 5 && !usb && !id(accu_leeg).is_running()) id(accu_leeg).execute();
+// empty battery on the battery (not on USB): warn on the main menu, switch off after 30 s (script accu_leeg).
+// 17-12: on the measured voltage instead of the fuel gauge % (that read 18 % at 3.88 V and shut down far too
+// early): below 3.40 V under load for a minute is ~5-10 % real charge. The 3.0 V cut-off stays as a backstop.
+{
+  static uint32_t laag_sinds = 0;
+  float vb = id(axp_vbat).state;
+  if (!usb && !std::isnan(vb) && vb < 3.40f) {
+    if (laag_sinds == 0) laag_sinds = millis();
+    else if (millis() - laag_sinds > 60000 && !id(accu_leeg).is_running()) id(accu_leeg).execute();
+  } else {
+    laag_sinds = 0;
+  }
+}
 lv_obj_t *vul = (lv_obj_t *) id(hm_bat_vul), *t = (lv_obj_t *) id(hm_bat_t);
 char b[40];
 uint32_t k;
@@ -2650,6 +2661,24 @@ config = {
                {"platform": "template", "name": "Accu", "id": "accu_s", "unit_of_measurement": "%",
                 "device_class": "battery", "state_class": "measurement", "accuracy_decimals": 0,
                 "update_interval": "30s", "lambda": Lambda(AXP_C + "return pct >= 0 ? (float) pct : NAN;")},
+               # battery voltage (17-12): the AXP2101 fuel gauge jumps with charging / load (30 % up in 24 min, 24 %
+               # down in 22 min), so the voltage is measured directly (ADC 0x34/0x35, mV) for a real run-time test
+               {"platform": "template", "name": "Accuspanning", "id": "axp_vbat", "unit_of_measurement": "V",
+                "device_class": "voltage", "state_class": "measurement", "accuracy_decimals": 3,
+                "entity_category": "diagnostic", "update_interval": "15s", "lambda": Lambda(
+                    "auto *bus = id(i2c_bus);\n"
+                    "static bool aan = false;\n"
+                    "if (!aan) {   // ADC channel enable (0x30) bit 0 = battery voltage; keep the other channels\n"
+                    "  uint8_t r = 0x30, v = 0;\n"
+                    "  if (bus->write_readv(0x34, &r, 1, &v, 1) != i2c::ERROR_OK) return NAN;\n"
+                    "  uint8_t w[2] = {0x30, (uint8_t) (v | 0x01)};\n"
+                    "  bus->write(0x34, w, 2);\n"
+                    "  aan = true;\n"
+                    "}\n"
+                    "uint8_t r = 0x34, d[2] = {0, 0};\n"
+                    "if (bus->write_readv(0x34, &r, 1, d, 2) != i2c::ERROR_OK) return NAN;\n"
+                    "uint16_t mv = ((d[0] & 0x3F) << 8) | d[1];\n"
+                    "return mv > 2000 && mv < 5000 ? mv / 1000.0f : NAN;")},
                # diagnostics for the temperature correction (04-12): the charger heats the case depending on the
                # charge current, so a fixed USB offset was +1 °C one day and -1 °C another. Logged in HA to fit a
                # correction on the charger chip temperature (AXP2101 die temperature, ADC 0x3C/0x3D).
@@ -2889,7 +2918,7 @@ config = {
             {"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
                               "lv_label_set_text((lv_obj_t *) id(hm_uit_t), \"ACCU LEEG · UIT OVER 30 S\");")},
             {"delay": "30s"},
-            {"if": {"condition": {"lambda": Lambda(AXP_C + "return pct >= 0 && pct <= 5 && !usb;")},
+            {"if": {"condition": {"lambda": Lambda(AXP_C + "return !usb && id(axp_vbat).state < 3.45f;")},
                     "then": UIT_NU,
                     "else": [{"lambda": Lambda(UIT_VENSTER + "lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
                                                "lv_label_set_text((lv_obj_t *) id(hm_uit_t), "
@@ -3056,7 +3085,8 @@ UITLEG = {
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
                         "ingedrukt houden). Accubeveiliging: de accu laadt alleen als het in het kastje tussen 0 en "
                         "45 °C is en de laadchip onder 60 °C blijft (anders staat bij de accu LADEN UIT met de reden); "
-                        "op de accu bij 5 % verschijnt ACCU LEEG en gaat M.A.R.S. na 30 s uit, tenzij de USB-kabel erin gaat."),
+                        "zakt de accuspanning op de accu een minuut lang onder 3,40 V, dan verschijnt ACCU LEEG en gaat "
+                        "M.A.R.S. na 30 s uit, tenzij de USB-kabel erin gaat."),
     "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
                        "(onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop "
                        "hij nu zit (THUIS, HOTSPOT TELEFOON of OPEN); in de elleboog staat dan WIFI, TEL of OPEN met het signaal. "
