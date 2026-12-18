@@ -77,7 +77,7 @@ Het flashgeheugen van 16 MB heeft twee programmavakken. M.A.R.S. draait uit het 
 - In de behuizing is het horizontale magneetveld zwak: het kompas kan bij metaal wat onrustig zijn.
 - De telefoon-hotspot als tweede netwerk is gebouwd, maar nog niet onderweg getest (internetradio via een hotspot was eerder onbetrouwbaar).
 - In de webdemo toont MODI een overzicht van de vier modi; de spellen zelf draaien alleen op het toestel.
-- De accuduur is een schatting (≈ 8 uur); een echte meting volgt.
+- De accuduur is gemeten op het prototype: 3 uur en 50 minuten internetradio (scherm op 70 %, later 30 %); de firmware schakelt nu na ongeveer 3,5 uur netjes uit. De accu of de bedrading heeft een hoge weerstand, dus met een betere cel moet er meer in zitten. Het percentage is op deze accu afgesteld.
 - Nog geen spraakassistent.
 
 ## Licentie en disclaimer

@@ -145,7 +145,7 @@ The 16 MB flash holds two program slots. M.A.R.S. runs from one; **INSTELLINGEN 
 - Inside the case the horizontal magnetic field is weak, so the compass can be a bit restless near metal.
 - The phone hotspot as a second network is built but not yet tested on the road (internet radio over a hotspot was unreliable before).
 - In the web demo MODI shows an overview of the four modes; the games themselves only run on the device.
-- Battery life is an estimate (≈ 8 h at 230 mA); a real measurement is still to come.
+- Battery life measured on the prototype: 3 h 50 min of internet radio streaming (screen at 70 %, later 30 %); the firmware now switches off cleanly after about 3.5 h. The battery or its wiring has a high resistance, so a better cell should do more. The percentage is tuned to this battery.
 - No voice assistant yet (the microphone is used by the recorder, analyser, sound level meter and tuner).
 
 ## Prior art and inspiration

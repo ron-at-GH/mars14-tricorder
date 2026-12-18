@@ -1053,7 +1053,7 @@
       if (ID.hm_bat_vul) { ID.hm_bat_vul.style.width = Math.max(2, 32 * pct / 100) + "px"; ID.hm_bat_vul.style.background = kl; }
       if (ID.hm_bat_rand) ID.hm_bat_rand.style.borderColor = kl;
       if (ID.hm_bat_pool) ID.hm_bat_pool.style.background = kl;
-      zet("hm_bat_t", laadt ? `${pct} % · LAADT` : S.usb ? `${pct} % · USB` : `${pct} % · CA. ${Math.round(pct / 100 * 2000 / 230)} U`); kleur("hm_bat_t", kl);
+      zet("hm_bat_t", laadt ? `${pct} % · LAADT` : S.usb ? `${pct} % · USB` : `${pct} % · CA. ${Math.round(pct / 100 * 3.5)} U`); kleur("hm_bat_t", kl);
       zet("hm_par", PAR.size ? [...PAR].sort((a, b) => a - b).map((i) => PAR_KORT[i]).join(" · ") : "GEEN PARAMETERS GEKOZEN");
       ZIJ("p_hoofd", 2, AL.alarm ? "BEWAKING\nALARM!" : AL.aan ? "BEWAKING\nAAN" : "BEWAKING\nUIT");
     },
@@ -1085,7 +1085,7 @@
       const v = PARAM_VAL(); ["TEMP", "RV", "DAUWP", "CO2", "DRUK", "AFST", "IR"].forEach((n, i) => zet("gr_t" + i, `${n} ${v[i][0]}`));
       zet("gr_info", "LAATSTE 24 UUR · 1 MEETPUNT PER 2 MINUTEN");
     },
-    p_reg: () => { zet("lb_accu", S.usb ? "USB" : `CA. ${Math.round(S.accu / 100 * 2000 / 230)} U`); kleur("lb_accu", S.usb ? K.GR : "#9999ff"); },
+    p_reg: () => { zet("lb_accu", S.usb ? "USB" : `CA. ${Math.round(S.accu / 100 * 3.5)} U`); kleur("lb_accu", S.usb ? K.GR : "#9999ff"); },
     p_rec: (nu) => {
       const t = REC.aan ? (nu - REC.t0) / 1000 : 0; zet("lb_rec", `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`);
       for (let i = 0; i < 32; i++) bar("rw_" + i, REC.aan ? 10 + Math.abs(Math.sin(i * 0.7 + nu / 120)) * 60 + ruis(20) : 4);

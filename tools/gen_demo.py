@@ -55,8 +55,15 @@ Dumper.ignore_aliases = lambda self, data: True   # write shared actions (the ke
 KOMMA = "auto komma = [](char *b) { for (char *p = b; *p; p++) if (*p == '.') *p = ','; };\n"
 
 # C helper: power status from the AXP2101 PMU on the board (I2C 0x34). Gives usb, bat, pct (-1 = unknown) and
-# accu_h = rough hours on the battery (2000 mAh at ~230 mA: screen, Wi-Fi and sensors; refine after a real test)
-ACCU_MAH, STROOM_MA = 2000, 230
+# accu_h = rough hours on the battery while streaming. On the battery pct comes from the measured voltage (accu_pct,
+# see accu_lambda); on USB from the AXP2101 fuel gauge, which never reaches 100 %, so "charge done" counts as 100 %.
+# Measured 18-12-2026: 3 h 33 min of radio streaming from full until the 3.44 V shut-down point.
+ACCU_UUR = 3.5
+# average voltage under load -> % (same test, time left until the shut-down point). Only valid for this battery and
+# its wiring (~0.8-1 ohm in series): measure again after a repair.
+ACCU_LEEG_V = 3.44
+ACCU_CURVE = [(ACCU_LEEG_V, 0), (3.450, 12), (3.463, 20), (3.480, 30), (3.505, 42), (3.542, 60), (3.565, 70),
+              (3.603, 80), (3.633, 90), (3.700, 100)]
 AXP_C = f"""auto axp = [](uint8_t reg) -> int {{
   uint8_t v = 0;
   return id(i2c_bus)->write_readv(0x34, &reg, 1, &v, 1) == i2c::ERROR_OK ? v : -1;
@@ -64,11 +71,23 @@ AXP_C = f"""auto axp = [](uint8_t reg) -> int {{
 int s1 = axp(0x00);                        // PMU status 1: bit 5 = VBUS (USB) good, bit 3 = battery present
 bool usb = s1 >= 0 && (s1 & 0x20);
 bool bat = s1 >= 0 && (s1 & 0x08);
-int pct = bat ? axp(0xA4) : -1;            // fuel gauge 0..100 %
-int s2 = axp(0x01);                        // PMU status 2: bits 6:5 = 01 charging
+int s2 = axp(0x01);                        // PMU status 2: bits 6:5 = 01 charging, bits 2:0 = 4 charge done
 bool laadt = s2 >= 0 && ((s2 >> 5) & 3) == 1;
-if (pct > 100) pct = -1;
-float accu_h = pct >= 0 ? pct / 100.0f * {ACCU_MAH}.0f / {STROOM_MA}.0f : 0.0f;
+int pct = -1;
+if (bat && !usb) pct = id(accu_pct);       // on the battery: from the average voltage
+else if (bat) {{
+  pct = axp(0xA4);                         // on USB: fuel gauge 0..100 %
+  if (pct > 100) pct = -1;
+  if (s2 >= 0 && (s2 & 7) == 4) pct = 100;
+  else if (pct > 99) pct = 99;
+}}
+float accu_h = pct >= 0 ? pct / 100.0f * {ACCU_UUR}f : 0.0f;
+"""
+# time left as text in b: whole hours, below 1 hour in steps of 10 minutes
+ACCU_TIJD = """auto accu_tijd = [](float h, char *q, size_t n) {
+  if (h >= 0.95f) snprintf(q, n, "CA. %.0f U", h);
+  else snprintf(q, n, "CA. %d MIN", std::max(10, (int) (h * 6.0f + 0.5f) * 10));
+};
 """
 
 # ZUINIG (2.3): sensors measure less often -> less current (also applied at boot when it was on)
@@ -1257,7 +1276,7 @@ page("p_dev", w)
 PAGE_IDS = [p["id"] for p in PAGES]
 
 # battery on the main menu: fill 0..32 px, green / orange / red, text with % and USB / LAADT / hours left
-accu_lambda = AXP_C + """id(op_usb) = usb;
+accu_lambda = AXP_C + ACCU_TIJD + """id(op_usb) = usb;
 // temperature correction: only charging at full current warms the case (constant-current phase, below ~80 %);
 // near full the charger tapers off and adds no measurable heat (checks 28-11..01-12 and 04/05-12)
 id(op_laadt_hard) = laadt && pct >= 0 && pct < 80;
@@ -1285,17 +1304,48 @@ id(op_laadt_hard) = laadt && pct >= 0 && pct < 80;
     }
   }
 }
-// empty battery on the battery (not on USB): warn on the main menu, switch off after 30 s (script accu_leeg).
-// 17-12: on the measured voltage instead of the fuel gauge % (that read 18 % at 3.88 V and shut down far too
-// early): below 3.40 V under load for a minute is ~5-10 % real charge. The 3.0 V cut-off stays as a backstop.
+// battery voltage under load (18-12): single readings jump 0.1 V (Wi-Fi and audio peaks), so use averages.
+// accu_v = average over 3 min for the shut-down, traag = average over 5 min for the percentage. Both restart when
+// the USB cable goes out. On the battery the percentage never goes up again (after 5 min of settling).
+// Empty: accu_v below ACCU_LEEG_V for a minute -> warning on the main menu, off after 30 s (script accu_leeg).
+// On 18-12 the old rule (60 s of single readings < 3.40 V) never fired and M.A.R.S. lost power after 3 h 50 min.
 {
-  static uint32_t laag_sinds = 0;
-  float vb = id(axp_vbat).state;
-  if (!usb && !std::isnan(vb) && vb < 3.40f) {
-    if (laag_sinds == 0) laag_sinds = millis();
-    else if (millis() - laag_sinds > 60000 && !id(accu_leeg).is_running()) id(accu_leeg).execute();
-  } else {
-    laag_sinds = 0;
+  static float traag = 0.0f;
+  static uint32_t sinds = 0, vorig = 0, laag_sinds = 0;
+  static int n = 0;
+  uint32_t nu = millis();
+  if (usb) {
+    n = 0; laag_sinds = 0; id(accu_v) = NAN; id(accu_pct) = pct;
+  } else if (bat) {
+    uint8_t r = 0x34, d[2] = {0, 0};       // ADC channel switched on by the sensor axp_vbat
+    if (id(i2c_bus)->write_readv(0x34, &r, 1, d, 2) == i2c::ERROR_OK) {
+      float v = (((d[0] & 0x3F) << 8) | d[1]) / 1000.0f;
+      if (v > 2.0f && v < 5.0f) {
+        if (n == 0) { sinds = nu; id(accu_v) = traag = v; id(accu_pct) = -1; }
+        else {
+          float dt = std::min(60.0f, (nu - vorig) / 1000.0f), start = 1.0f / (n + 1);   // start: plain mean
+          id(accu_v) += std::max(start, dt / 180.0f) * (v - id(accu_v));
+          traag += std::max(start, dt / 300.0f) * (v - traag);
+        }
+        n++; vorig = nu;
+        static const float cv[] = {@CV@}, cp[] = {@CP@};
+        const int cn = sizeof(cv) / sizeof(cv[0]);
+        float p = traag <= cv[0] ? 0.0f : 100.0f;
+        for (int i = 1; i < cn; i++)
+          if (traag > cv[i - 1] && traag <= cv[i]) p = cp[i - 1] + (cp[i] - cp[i - 1]) * (traag - cv[i - 1]) / (cv[i] - cv[i - 1]);
+        int pi = (int) (p + 0.5f);
+        id(accu_pct) = (id(accu_pct) >= 0 && nu - sinds > 300000) ? std::min(id(accu_pct), pi) : pi;
+        pct = id(accu_pct);
+        accu_h = pct / 100.0f * @UUR@f;
+        if (nu - sinds > 60000 && id(accu_v) < @LEEG@f) {
+          if (laag_sinds == 0) laag_sinds = nu;
+          else if (nu - laag_sinds > 60000 && !id(accu_leeg).is_running()) {
+            ESP_LOGW("accu", "accu leeg: gemiddeld %.3f V", id(accu_v));
+            id(accu_leeg).execute();
+          }
+        } else laag_sinds = 0;
+      }
+    }
   }
 }
 lv_obj_t *vul = (lv_obj_t *) id(hm_bat_vul), *t = (lv_obj_t *) id(hm_bat_t);
@@ -1312,7 +1362,11 @@ if (pct < 0) {
   if (usb && id(laad_pauze)) snprintf(b, sizeof(b), "%d %% · LADEN UIT: %s", pct, waarom[id(laad_pauze) & 3]);
   else if (laadt) snprintf(b, sizeof(b), "%d %% · LAADT", pct);
   else if (usb) snprintf(b, sizeof(b), "%d %% · USB", pct);
-  else snprintf(b, sizeof(b), "%d %% · CA. %.0f U", pct, accu_h);
+  else {
+    char u[16];
+    accu_tijd(accu_h, u, sizeof(u));
+    snprintf(b, sizeof(b), "%d %% · %s", pct, u);
+  }
 }
 lv_obj_set_style_bg_color(vul, lv_color_hex(k), 0);
 lv_obj_set_style_border_color((lv_obj_t *) id(hm_bat_rand), lv_color_hex(k), 0);
@@ -1320,6 +1374,11 @@ lv_obj_set_style_bg_color((lv_obj_t *) id(hm_bat_pool), lv_color_hex(k), 0);
 lv_label_set_text(t, b);
 lv_obj_set_style_text_color(t, lv_color_hex(k), 0);
 """
+accu_lambda = (accu_lambda.replace("@CV@", ", ".join(f"{v:.3f}f" for v, _ in ACCU_CURVE))
+               .replace("@CP@", ", ".join(f"{q}.0f" for _, q in ACCU_CURVE))
+               .replace("@UUR@", str(ACCU_UUR)).replace("@LEEG@", str(ACCU_LEEG_V)))
+
+
 def _canvas_ids(x):
     """every canvas id in a widget tree (also inside containers)"""
     if isinstance(x, dict):
@@ -2438,9 +2497,9 @@ snprintf(b, sizeof(b), "%d S", int_s); lv_label_set_text(id(lb_int), b);
 snprintf(b, sizeof(b), "%ld", metingen); lv_label_set_text(id(lb_met), b);
 snprintf(b, sizeof(b), "%.1f MB", metingen * 64 / 1048576.0f); lv_label_set_text(id(lb_sd), b);
 duurtekst(duur_m, b, sizeof(b)); lv_label_set_text(id(lb_nodig), b);
-""" + AXP_C + """// ACCU tile: USB = fixed power; otherwise the estimated hours on the battery
+""" + AXP_C + ACCU_TIJD + """// ACCU tile: USB = fixed power; otherwise the estimated hours on the battery
 if (usb) snprintf(b, sizeof(b), "USB");
-else if (pct >= 0) snprintf(b, sizeof(b), "CA. %.0f U", accu_h);
+else if (pct >= 0) accu_tijd(accu_h, b, sizeof(b));
 else snprintf(b, sizeof(b), "--");
 lv_label_set_text(id(lb_accu), b);
 bool kort = !usb && duur_m / 60.0f > accu_h;      // the battery will not last the chosen duration
@@ -2810,6 +2869,8 @@ config = {
         {"id": "la_houd", "type": "bool", "initial_value": "false"},
         {"id": "la_modus", "type": "int", "initial_value": "0"},
         {"id": "la_smal", "type": "bool", "initial_value": "false"},
+        {"id": "accu_pct", "type": "int", "initial_value": "-1"},      # battery % (on the battery: from the voltage)
+        {"id": "accu_v", "type": "float", "initial_value": "NAN"},     # average battery voltage over 3 min
         {"id": "op_usb", "type": "bool", "initial_value": "false"},   # USB power present (AXP2101, every 5 s)
         {"id": "op_laadt_hard", "type": "bool", "initial_value": "false"},   # charging below 80 % (heats the case)
         # clock time (epoch s) of the last real power-on: the SHT45 warm-up counts from here, also after a restart
@@ -2910,7 +2971,7 @@ config = {
         {"id": "ko_melding_t", "type": "uint32_t", "initial_value": "0"},
     ],
     "script": [
-        # battery empty (5 %, not on USB): main menu with the power-off window as a warning, 30 s later off
+        # battery empty (average voltage, not on USB): main menu with the power-off window as a warning, 30 s later off
         # (unless the USB cable went in); the AXP2101 cut-off voltage stays as a backstop
         {"id": "accu_leeg", "mode": "single", "then": [
             {"lambda": Lambda(SCHERM_AAN)},
@@ -2918,7 +2979,7 @@ config = {
             {"lambda": Lambda(UIT_VENSTER + "lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
                               "lv_label_set_text((lv_obj_t *) id(hm_uit_t), \"ACCU LEEG · UIT OVER 30 S\");")},
             {"delay": "30s"},
-            {"if": {"condition": {"lambda": Lambda(AXP_C + "return !usb && id(axp_vbat).state < 3.45f;")},
+            {"if": {"condition": {"lambda": Lambda(AXP_C + f"return !usb && id(accu_v) < {ACCU_LEEG_V + 0.02:.2f}f;")},
                     "then": UIT_NU,
                     "else": [{"lambda": Lambda(UIT_VENSTER + "lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);\n"
                                                "lv_label_set_text((lv_obj_t *) id(hm_uit_t), "
@@ -3085,7 +3146,7 @@ UITLEG = {
                         "uit via de energiechip AXP2101; weer aan met de PWR-knop kort indrukken; met de hand: PWR ± 6 s "
                         "ingedrukt houden). Accubeveiliging: de accu laadt alleen als het in het kastje tussen 0 en "
                         "45 °C is en de laadchip onder 60 °C blijft (anders staat bij de accu LADEN UIT met de reden); "
-                        "zakt de accuspanning op de accu een minuut lang onder 3,40 V, dan verschijnt ACCU LEEG en gaat "
+                        "zakt de gemiddelde accuspanning een minuut lang onder 3,44 V, dan verschijnt ACCU LEEG en gaat "
                         "M.A.R.S. na 30 s uit, tenzij de USB-kabel erin gaat."),
     "p_wifi": ("ECHT", "Wifi: M.A.R.S. kent twee netwerken: thuis (gaat altijd voor) en de hotspot van de telefoon "
                        "(onderweg; HA is dan niet bereikbaar, streaming en internet werken wel). Bovenaan het netwerk waarop "
